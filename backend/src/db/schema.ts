@@ -110,11 +110,26 @@ export const ideas = pgTable("ideas", {
   problem: text("problem"),
   solution: text("solution"),
   category: text("category"),
-  status: text("status").notNull().default("CAPTURED"),
+  status: text("status").notNull().default("EXPLORING"),
   priority: text("priority").notNull().default("MEDIUM"),
   tags: json("tags").$type<string[]>(),
   notes: text("notes"),
   techStack: json("tech_stack").$type<string[]>(),
+  // Idea Definition
+  targetAudience: text("target_audience"),
+  uniqueValue: text("unique_value"),
+  // Project Execution
+  projectGoals: text("project_goals"),
+  keyFeatures: text("key_features"),
+  milestones: text("milestones"),
+  tasksNextSteps: text("tasks_next_steps"),
+  deadline: timestamp("deadline"),
+  // Resources & References
+  githubRepo: text("github_repo"),
+  referenceLinks: json("reference_links").$type<string[]>(),
+  designLink: text("design_link"),
+  additionalNotes: text("additional_notes"),
+  // Timestamps
   createdAt: timestamp("created_at").defaultNow().notNull(),
   updatedAt: timestamp("updated_at").defaultNow().notNull(),
   deletedAt: timestamp("deleted_at"),
