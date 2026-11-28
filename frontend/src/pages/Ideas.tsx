@@ -1,6 +1,7 @@
 import React, { useEffect, useState, useMemo } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { useIdeas } from '../stores';
-import { Plus, Search, Trash2, Edit2, Lightbulb, ChevronDown, ChevronRight, X, ExternalLink, Calendar, ArrowUpDown, Eye } from 'lucide-react';
+import { Plus, Search, Trash2, Edit2, Lightbulb, ChevronDown, ChevronRight, X, ExternalLink, Calendar, ArrowUpDown, Eye, Rocket } from 'lucide-react';
 
 const STATUSES = ['EXPLORING', 'VALIDATED', 'BUILDING', 'COMPLETED', 'ABANDONED'];
 const PRIORITIES = ['CRITICAL', 'HIGH', 'MEDIUM', 'LOW'];
@@ -55,7 +56,7 @@ function FormField({ label, required, children }: { label: string; required?: bo
 const inputClass = "w-full bg-[var(--surface-2)] border border-[var(--border)] rounded px-3 py-2 text-[var(--text-primary)] outline-none focus:border-[var(--accent)] transition-colors";
 const textareaClass = `${inputClass} resize-y`;
 
-function IdeaDetailModal({ idea, onClose, onEdit }: { idea: any; onClose: () => void; onEdit: () => void }) {
+function IdeaDetailModal({ idea, onClose, onEdit, onConvertToProject }: { idea: any; onClose: () => void; onEdit: () => void; onConvertToProject: () => void }) {
   return (
     <div className="fixed inset-0 bg-black/50 backdrop-blur-sm flex items-center justify-center z-50 overflow-y-auto py-6" onClick={onClose}>
       <div className="bg-[var(--surface)] rounded-lg border border-[var(--border)] w-full max-w-2xl shadow-xl m-auto max-h-[90vh] overflow-y-auto" onClick={e => e.stopPropagation()}>
@@ -68,7 +69,14 @@ function IdeaDetailModal({ idea, onClose, onEdit }: { idea: any; onClose: () => 
               {idea.category && <span className="text-[10px] px-2 py-0.5 rounded bg-[var(--surface-3)] text-[var(--text-muted)] font-bold uppercase tracking-wider">{idea.category}</span>}
             </div>
           </div>
-          <div className="flex gap-2 shrink-0">
+          <div className="flex gap-2 shrink-0 items-center">
+            <button
+              onClick={onConvertToProject}
+              className="flex items-center gap-1.5 px-3 py-1.5 rounded bg-[var(--accent)]/15 text-[var(--accent)] border border-[var(--accent)]/30 hover:bg-[var(--accent)] hover:text-black text-xs font-bold transition-colors"
+              title="Convert to Project"
+            >
+              <Rocket size={14} /> Convert to Project
+            </button>
             <button onClick={onEdit} className="p-2 text-[var(--text-muted)] hover:text-[var(--accent)] transition-colors" title="Edit"><Edit2 size={16} /></button>
             <button onClick={onClose} className="p-2 text-[var(--text-muted)] hover:text-white transition-colors" title="Close"><X size={16} /></button>
           </div>
@@ -207,6 +215,7 @@ function IdeaDetailModal({ idea, onClose, onEdit }: { idea: any; onClose: () => 
 }
 
 export function Ideas() {
+  const navigate = useNavigate();
   const { items, fetch, add, update, remove, loading } = useIdeas();
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState('ALL');
@@ -304,6 +313,10 @@ export function Ideas() {
 
   const openNewIdea = () => { setEditingIdea(null); setIsModalOpen(true); };
   const openEditIdea = (idea: any) => { setEditingIdea(idea); setIsModalOpen(true); setViewingIdea(null); };
+  const handleConvertToProject = (idea: any) => {
+    setViewingIdea(null);
+    navigate('/projects', { state: { convertFromIdea: idea } });
+  };
 
   return (
     <div className="h-full flex flex-col space-y-4">
@@ -387,6 +400,7 @@ export function Ideas() {
                   <div className="flex justify-between items-start mb-2">
                     <h3 className="font-bold text-[var(--text-primary)] line-clamp-2 flex-1 mr-2">{idea.title}</h3>
                     <div className="flex gap-1 opacity-0 group-hover:opacity-100 transition-opacity shrink-0">
+                      <button onClick={() => handleConvertToProject(idea)} className="p-1 text-[var(--text-muted)] hover:text-[var(--accent)]" title="Convert to Project"><Rocket size={14} /></button>
                       <button onClick={() => setViewingIdea(idea)} className="p-1 text-[var(--text-muted)] hover:text-[var(--accent)]" title="View"><Eye size={14} /></button>
                       <button onClick={() => openEditIdea(idea)} className="p-1 text-[var(--text-muted)] hover:text-[var(--accent)]" title="Edit"><Edit2 size={14} /></button>
                       <button onClick={() => { if (window.confirm('Delete this idea?')) remove(idea.id); }} className="p-1 text-[var(--text-muted)] hover:text-[var(--danger)]" title="Delete"><Trash2 size={14} /></button>
@@ -445,6 +459,7 @@ export function Ideas() {
           idea={viewingIdea}
           onClose={() => setViewingIdea(null)}
           onEdit={() => openEditIdea(viewingIdea)}
+          onConvertToProject={() => handleConvertToProject(viewingIdea)}
         />
       )}
 
