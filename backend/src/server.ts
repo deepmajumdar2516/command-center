@@ -26,6 +26,7 @@ import { searchRouter } from './routes/search';
 import { notificationsRouter } from './routes/notifications';
 import { analyticsRouter } from './routes/analytics';
 import { backupRouter } from './routes/backup';
+import workingRouter from './routes/working';
 
 import path from 'path';
 import basicAuth from 'express-basic-auth';
@@ -82,6 +83,29 @@ app.use('/api/search', searchRouter);
 app.use('/api/notifications', notificationsRouter);
 app.use('/api/analytics', analyticsRouter);
 app.use('/api/backup', backupRouter);
+app.use('/api/working', workingRouter);
+
+async function ensureWorkingItemsSchema() {
+  try {
+    await pool.query(`
+      CREATE TABLE IF NOT EXISTS "working_items" (
+        "id" uuid PRIMARY KEY DEFAULT gen_random_uuid() NOT NULL,
+        "user_id" text DEFAULT 'global' NOT NULL,
+        "entity_type" text NOT NULL,
+        "entity_id" uuid NOT NULL,
+        "created_at" timestamp DEFAULT now() NOT NULL
+      );
+      CREATE UNIQUE INDEX IF NOT EXISTS "working_items_user_entity_unique_idx"
+        ON "working_items" ("user_id", "entity_type", "entity_id");
+      CREATE INDEX IF NOT EXISTS "working_items_user_created_idx"
+        ON "working_items" ("user_id", "created_at");
+    `);
+  } catch (error) {
+    console.error('[Startup] Failed to ensure working_items schema:', error);
+  }
+}
+
+void ensureWorkingItemsSchema();
 
 // Serve frontend in production
 const frontendPath = path.join(__dirname, '../../frontend/dist');

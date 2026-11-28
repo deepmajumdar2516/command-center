@@ -1,7 +1,9 @@
 import React, { useEffect, useState, useRef, useCallback } from 'react';
-import { useNotes } from '../stores';
-import { Plus, Search, Trash2, Pin, Copy, Check, Clock } from 'lucide-react';
+import { useSearchParams } from 'react-router-dom';
+import { useNotes, useWorking } from '../stores';
+import { Plus, Search, Trash2, Pin, Copy, Check, Clock, BriefcaseBusiness } from 'lucide-react';
 import { RichTextEditor } from '../components/RichTextEditor';
+import { WorkingToggle } from '../components/WorkingToggle';
 
 function stripHtml(html: string): string {
   if (!html) return '';
@@ -10,9 +12,12 @@ function stripHtml(html: string): string {
 
 export function Notes() {
   const { items, fetch, add, update, remove, loading } = useNotes();
+  const isWorking = useWorking((s) => s.isWorking);
+  const [searchParams, setSearchParams] = useSearchParams();
   const [search, setSearch] = useState('');
   const [activeNote, setActiveNote] = useState<any>(null);
   const [isAutosaving, setIsAutosaving] = useState(false);
+  const titleInputRef = useRef<HTMLInputElement>(null);
 
   const activeNoteRef = useRef<any>(null);
   activeNoteRef.current = activeNote;
@@ -23,13 +28,26 @@ export function Notes() {
     fetch();
   }, [fetch]);
 
-  // Handle first load selection
+  // Handle deep linking and initial note selection
   useEffect(() => {
-    if (items.length > 0 && !activeNote) {
+    if (items.length === 0) return;
+    const targetId = searchParams.get('item');
+    if (targetId) {
+      const target = items.find((n: any) => n.id === targetId);
+      if (target) {
+        setActiveNote(target);
+        if (searchParams.get('mode') === 'edit') {
+          setTimeout(() => titleInputRef.current?.focus(), 50);
+        }
+        setSearchParams({}, { replace: true });
+        return;
+      }
+    }
+    if (!activeNote) {
       const sorted = [...items].sort((a: any, b: any) => Number(b.pinned) - Number(a.pinned));
       setActiveNote(sorted[0]);
     }
-  }, [items]);
+  }, [items, searchParams, setSearchParams]);
 
   // Flush any pending save before changing notes or unmounting
   const flushPendingSave = useCallback(() => {
@@ -187,9 +205,16 @@ export function Notes() {
                       <h3 className="font-bold text-sm truncate text-[var(--text-primary)]">
                         {note.title || 'Untitled Note'}
                       </h3>
-                      {note.pinned && (
-                        <Pin size={13} className="text-[var(--accent)] flex-shrink-0 fill-[var(--accent)]/30 mt-0.5" />
-                      )}
+                      <div className="flex items-center gap-1 shrink-0 mt-0.5">
+                        {isWorking('NOTE', note.id) && (
+                          <span title="In Working">
+                            <BriefcaseBusiness size={13} className="text-[var(--accent)]" />
+                          </span>
+                        )}
+                        {note.pinned && (
+                          <Pin size={13} className="text-[var(--accent)] flex-shrink-0 fill-[var(--accent)]/30" />
+                        )}
+                      </div>
                     </div>
                     <p className="text-xs text-[var(--text-muted)] line-clamp-2 leading-relaxed">
                       {snippet || 'Empty note...'}
@@ -220,13 +245,15 @@ export function Notes() {
             {/* Note Header */}
             <div className="p-4 border-b border-[var(--border)] bg-[var(--surface-2)] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
               <input
+                ref={titleInputRef}
                 value={activeNote.title || ''}
                 onChange={(e) => handleTitleChange(e.target.value)}
                 className="flex-1 bg-transparent text-xl font-bold outline-none text-[var(--text-primary)] focus:border-b border-[var(--accent)] transition-colors"
                 placeholder="Note Title"
               />
 
-              <div className="flex items-center gap-2">
+              <div className="flex items-center gap-2 flex-wrap">
+                <WorkingToggle entityType="NOTE" entityId={activeNote.id} variant="compact" />
                 {/* Autosave status indicator */}
                 <div className="text-[11px] font-mono text-[var(--text-dim)] flex items-center gap-1.5 px-2 py-1 bg-[var(--surface)] rounded border border-[var(--border)]">
                   {isAutosaving ? (

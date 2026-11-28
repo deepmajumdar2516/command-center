@@ -79,5 +79,31 @@ export const api = {
     get: () => apiFetch('/settings'),
     update: (data: any) => apiFetch('/settings', { method: 'PUT', body: JSON.stringify(data) }),
   },
+  working: {
+    getAll: (params?: { category?: string; q?: string; sort?: string; dir?: string }) => {
+      const searchParams = new URLSearchParams();
+      if (params?.category) searchParams.set('category', params.category);
+      if (params?.q) searchParams.set('q', params.q);
+      if (params?.sort) searchParams.set('sort', params.sort);
+      if (params?.dir) searchParams.set('dir', params.dir);
+      const qs = searchParams.toString();
+      return apiFetch(`/working${qs ? `?${qs}` : ''}`);
+    },
+    getStats: () => apiFetch('/working/stats'),
+    getIds: () => apiFetch('/working/ids'),
+    getItem: (entityType: string, entityId: string) =>
+      apiFetch(`/working/item/${encodeURIComponent(entityType)}/${encodeURIComponent(entityId)}`),
+    add: (entityType: string, entityId: string) =>
+      apiFetch('/working', { method: 'POST', body: JSON.stringify({ entityType, entityId }) }),
+    remove: (entityType: string, entityId: string) =>
+      apiFetch(`/working/${encodeURIComponent(entityType)}/${encodeURIComponent(entityId)}`, {
+        method: 'DELETE',
+      }),
+    toggle: (entityType: string, entityId: string, active?: boolean) =>
+      apiFetch('/working/toggle', {
+        method: 'POST',
+        body: JSON.stringify(typeof active === 'boolean' ? { entityType, entityId, active } : { entityType, entityId }),
+      }),
+  },
   health: () => apiFetch('/health'),
 };

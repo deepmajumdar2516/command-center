@@ -1,12 +1,12 @@
 import { useEffect, useState } from 'react';
-import { useSystem, useSettings, refreshAllStores } from './stores';
+import { useSystem, useSettings, useWorking, refreshAllStores } from './stores';
 import { HashRouter, Routes, Route, Link, useLocation } from 'react-router-dom';
 import { 
   Terminal, CheckSquare, Folder, FileText, Calendar as CalIcon, 
-  Lightbulb, Briefcase, BookOpen, Table, Target, Activity as ActivityIcon, Settings as SettingsIcon, LayoutDashboard, Monitor, Trash2, Menu
+  Lightbulb, Briefcase, BriefcaseBusiness, BookOpen, Table, Target, Activity as ActivityIcon, Settings as SettingsIcon, LayoutDashboard, Monitor, Trash2, Menu
 } from 'lucide-react';
-import { GenericModule } from './pages/GenericModule';
 import { Dashboard } from './pages/Dashboard';
+import { Working } from './pages/Working';
 import { Whiteboard } from './pages/Whiteboard';
 import { Whiteboard2 } from './pages/Whiteboard2';
 import { Projects2 } from './pages/Projects2';
@@ -30,6 +30,7 @@ import { NotificationCenter } from './components/NotificationCenter';
 
 const navItems = [
   { path: '/', label: 'Dashboard', icon: LayoutDashboard },
+  { path: '/working', label: 'Working', icon: BriefcaseBusiness },
   { path: '/tasks', label: 'Tasks', icon: CheckSquare },
   { path: '/projects', label: 'Projects', icon: Folder },
   { path: '/projects2', label: 'Project2', icon: Folder },
@@ -79,11 +80,14 @@ function Layout({ children }: { children: React.ReactNode }) {
   const [isSidebarOpen, setIsSidebarOpen] = useState(true);
   const { databaseStatus, checkHealth } = useSystem();
   const { settings, fetch: fetchSettings } = useSettings();
+  const workingCount = useWorking((s) => s.stats.total);
+  const fetchWorkingIds = useWorking((s) => s.fetchIds);
   const location = useLocation();
 
   useEffect(() => {
     fetchSettings();
-  }, [fetchSettings]);
+    fetchWorkingIds();
+  }, [fetchSettings, fetchWorkingIds]);
 
   useEffect(() => {
     if (settings?.accentColor) {
@@ -132,7 +136,12 @@ function Layout({ children }: { children: React.ReactNode }) {
                   }`}
                 >
                   <Icon size={16} />
-                  <span>{item.label}</span>
+                  <span className="flex-1">{item.label}</span>
+                  {item.path === '/working' && workingCount > 0 && (
+                    <span className="font-mono text-[10px] px-1.5 py-0.5 rounded bg-[var(--accent)]/15 text-[var(--accent)] border border-[var(--accent)]/30">
+                      {workingCount}
+                    </span>
+                  )}
                 </Link>
               );
             })}
@@ -186,6 +195,7 @@ export default function App() {
       <Layout>
         <Routes>
           <Route path="/" element={<Dashboard />} />
+          <Route path="/working" element={<Working />} />
           <Route path="/tasks" element={<Tasks />} />
           <Route path="/projects" element={<Projects />} />
           <Route path="/projects2" element={<Projects2 />} />

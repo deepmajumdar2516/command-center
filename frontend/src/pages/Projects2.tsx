@@ -1,16 +1,21 @@
 import React, { useEffect, useState, useRef } from 'react';
-import { useProjects2, useProject2Files, useProject2Links, useTasks } from '../stores';
+import { useSearchParams } from 'react-router-dom';
+import { useProjects2, useWorking } from '../stores';
 import { api, BASE_URL } from '../services/api';
 import {
-  Folder, Plus, Search, Filter, Calendar as CalIcon, Tag,
-  Trash2, Edit2, Link as LinkIcon, FileText, CheckSquare, Clock, Paperclip, ExternalLink, Download
+  Plus, Search, Filter,
+  Trash2, Link as LinkIcon, FileText, CheckSquare, Clock, Paperclip, ExternalLink, Download
 } from 'lucide-react';
 import { format } from 'date-fns';
+import { WorkingFormSwitch, WorkingToggle } from '../components/WorkingToggle';
 
 export function Projects2() {
   const { items: projects, fetch: fetchProjects, add: addProject, update: updateProject, remove: removeProject } = useProjects2();
+  const { addWorking, removeWorking, isWorking } = useWorking();
+  const [searchParams, setSearchParams] = useSearchParams();
 
   const [selectedProject, setSelectedProject] = useState<any>(null);
+  const [initialEditing, setInitialEditing] = useState(false);
   const [showCreate, setShowCreate] = useState(false);
   const [search, setSearch] = useState('');
   const [activeTab, setActiveTab] = useState('overview');
@@ -18,6 +23,16 @@ export function Projects2() {
   useEffect(() => {
     fetchProjects();
   }, []);
+
+  useEffect(() => {
+    const targetId = searchParams.get('item');
+    if (!targetId || projects.length === 0) return;
+    const found = projects.find((p: any) => p.id === targetId);
+    if (!found) return;
+    setSelectedProject(found);
+    setInitialEditing(searchParams.get('mode') === 'edit');
+    setSearchParams({}, { replace: true });
+  }, [searchParams, projects, setSearchParams]);
 
   const filteredProjects = projects.filter((p: any) =>
     p.name.toLowerCase().includes(search.toLowerCase()) ||
@@ -28,18 +43,27 @@ export function Projects2() {
     return (
       <ProjectDetail
         project={selectedProject}
+        initialEditing={initialEditing}
         onBack={() => {
           setSelectedProject(null);
+          setInitialEditing(false);
           fetchProjects(); // refresh list to get updated progress/counts
         }}
-        onUpdate={async (data) => {
-          await updateProject(selectedProject.id, data);
-          setSelectedProject({ ...selectedProject, ...data });
+        onUpdate={async (data: any) => {
+          const { _addToWorking, ...projectPayload } = data;
+          await updateProject(selectedProject.id, projectPayload);
+          if (typeof _addToWorking === 'boolean') {
+            const wasWorking = isWorking('PROJECT2', selectedProject.id);
+            if (_addToWorking && !wasWorking) await addWorking('PROJECT2', selectedProject.id);
+            else if (!_addToWorking && wasWorking) await removeWorking('PROJECT2', selectedProject.id);
+          }
+          setSelectedProject({ ...selectedProject, ...projectPayload });
         }}
         onDelete={async () => {
           if (window.confirm("Are you sure you want to delete this project?")) {
             await removeProject(selectedProject.id);
             setSelectedProject(null);
+            setInitialEditing(false);
             fetchProjects();
           }
         }}
@@ -53,8 +77,12 @@ export function Projects2() {
     return (
       <CreateProjectView
         onCancel={() => setShowCreate(false)}
-        onCreate={async (data) => {
-          await addProject(data);
+        onCreate={async (data: any) => {
+          const { _addToWorking, ...projectPayload } = data;
+          const created = await addProject(projectPayload);
+          if (created?.id && _addToWorking) {
+            await addWorking('PROJECT2', created.id);
+          }
           setShowCreate(false);
           fetchProjects();
         }}
@@ -137,12 +165,13 @@ export function Projects2() {
                 />
               </div>
 
-              <div className="flex items-center justify-between text-xs text-[var(--text-muted)] pt-2 border-t border-[var(--border)]">
+              <div className="flex items-center justify-between text-xs text-[var(--text-muted)] pt-2 border-t border-[var(--border)] gap-2">
                 <div className="flex items-center gap-3">
                   <span className="flex items-center gap-1" title="Files"><Paperclip size={14} /> ?</span>
                   <span className="flex items-center gap-1" title="Links"><LinkIcon size={14} /> ?</span>
+                  <span>{format(new Date(p.updatedAt), 'MMM d, yyyy')}</span>
                 </div>
-                <span>{format(new Date(p.updatedAt), 'MMM d, yyyy')}</span>
+                <WorkingToggle entityType="PROJECT2" entityId={p.id} variant="compact" />
               </div>
             </div>
           </div>
@@ -157,13 +186,17 @@ export function Projects2() {
   );
 }
 
-function ProjectDetail({ project, onBack, onUpdate, onDelete, activeTab, setActiveTab }: any) {
+function ProjectDetail({ project, initialEditing = false, onBack, onUpdate, onDelete, activeTab, setActiveTab }: any) {
   const [content, setContent] = useState(project.detailedContent || '');
   const [tasksContent, setTasksContent] = useState(project.tasksContent || '');
   const [notesContent, setNotesContent] = useState(project.notesContent || '');
   const [timelineContent, setTimelineContent] = useState(project.timelineContent || '');
   const [saveStatus, setSaveStatus] = useState('');
-  const [isEditing, setIsEditing] = useState(false);
+  const [isEditing, setIsEditing] = useState(Boolean(initialEditing));
+
+  useEffect(() => {
+    setIsEditing(Boolean(initialEditing));
+  }, [initialEditing, project.id]);
 
   useEffect(() => {
     const timer = setTimeout(() => {
@@ -198,10 +231,11 @@ function ProjectDetail({ project, onBack, onUpdate, onDelete, activeTab, setActi
             <h1 className="text-2xl font-bold font-mono text-[var(--text-primary)]">{project.name}</h1>
             <span className="px-2 py-1 text-xs rounded font-mono bg-[var(--surface-3)] text-[var(--text-muted)]">{project.status}</span>
           </div>
-          <div className="flex items-center gap-4">
+          <div className="flex items-center gap-3">
             <div className="text-sm font-mono text-[var(--text-muted)]">
               {saveStatus && <span className="text-[var(--accent)]">{saveStatus}</span>}
             </div>
+            <WorkingToggle entityType="PROJECT2" entityId={project.id} variant="pill" />
             <button onClick={() => setIsEditing(true)} className="px-3 py-1.5 bg-[var(--surface-3)] hover:bg-[var(--surface-4)] text-white text-sm rounded flex items-center gap-2">
               Edit
             </button>
@@ -564,6 +598,8 @@ function AddLinkModal({ projectId, onClose, onAdded }: any) {
 // ----------------- MODALS -----------------
 
 function CreateProjectView({ onCancel, onCreate, initialData }: any) {
+  const isWorking = useWorking((s) => (initialData?.id ? s.isWorking('PROJECT2', initialData.id) : false));
+  const [addToWorking, setAddToWorking] = useState(isWorking);
   const [formData, setFormData] = useState({
     name: initialData?.name || '',
     description: initialData?.description || '',
@@ -581,7 +617,8 @@ function CreateProjectView({ onCancel, onCreate, initialData }: any) {
       ...formData,
       startDate: formData.startDate ? new Date(formData.startDate).toISOString() : null,
       dueDate: formData.dueDate ? new Date(formData.dueDate).toISOString() : null,
-      tags: formData.tags.split(',').map(t => t.trim()).filter(Boolean)
+      tags: formData.tags.split(',').map(t => t.trim()).filter(Boolean),
+      _addToWorking: addToWorking,
     };
     onCreate(dataToSubmit);
   };
@@ -638,6 +675,7 @@ function CreateProjectView({ onCancel, onCreate, initialData }: any) {
                 <input type="text" value={formData.tags} onChange={e => setFormData({ ...formData, tags: e.target.value })} className="w-full bg-[var(--surface-2)] border border-[var(--border)] rounded px-3 py-2 text-white" placeholder="e.g. react, node, api" />
               </div>
             </div>
+            <WorkingFormSwitch checked={addToWorking} onChange={setAddToWorking} />
           </div>
           <div className="flex justify-end gap-3 pt-6 border-t border-[var(--border)]">
             <button type="button" onClick={onCancel} className="px-6 py-2 text-[var(--text-muted)] hover:text-white rounded">Cancel</button>

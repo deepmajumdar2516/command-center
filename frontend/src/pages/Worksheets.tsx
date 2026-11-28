@@ -1,13 +1,15 @@
 import React, { useEffect, useState, useRef, useMemo } from 'react';
-import { useWorksheets } from '../stores';
+import { useSearchParams } from 'react-router-dom';
+import { useWorksheets, useWorking } from '../stores';
 import { 
   Plus, Trash2, Columns3, Copy, Pencil, Check, X, 
   ChevronUp, ChevronDown, ChevronLeft, ChevronRight, 
   ChevronsUp, ChevronsDown,
   Baseline, Highlighter, PaintBucket, Bold, Italic, 
   Eraser, MoreVertical, Download, Search, Sparkles,
-  ArrowUpDown, ExternalLink
+  ArrowUpDown, ExternalLink, BriefcaseBusiness
 } from 'lucide-react';
+import { WorkingToggle } from '../components/WorkingToggle';
 
 interface Column {
   id: string;
@@ -59,6 +61,8 @@ const HIGHLIGHT_COLORS = [
 
 export function Worksheets() {
   const { items, fetch, update, add, remove, loading } = useWorksheets();
+  const isWorking = useWorking((s) => s.isWorking);
+  const [searchParams, setSearchParams] = useSearchParams();
   const [activeSheet, setActiveSheet] = useState<any>(null);
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedCell, setSelectedCell] = useState<{ rowId: string; colId: string } | null>(null);
@@ -95,6 +99,16 @@ export function Worksheets() {
 
   useEffect(() => {
     if (items.length > 0) {
+      const targetId = searchParams.get('item');
+      if (targetId) {
+        const targeted = items.find((s: any) => s.id === targetId);
+        if (targeted) {
+          setActiveSheet(targeted);
+          setSelectedCell(null);
+          setSearchParams({}, { replace: true });
+          return;
+        }
+      }
       if (!activeSheet) {
         setActiveSheet(items[0]);
       } else {
@@ -106,7 +120,7 @@ export function Worksheets() {
     } else if (!loading) {
       setActiveSheet(null);
     }
-  }, [items]);
+  }, [items, searchParams, setSearchParams]);
 
   // Close menus on outside click
   useEffect(() => {
@@ -540,8 +554,11 @@ export function Worksheets() {
                 }`}
               >
                 <div className="min-w-0 flex-1 pr-2">
-                  <div className={`font-semibold text-sm truncate ${isActive ? 'text-[var(--text-primary)]' : 'text-[var(--text-muted)]'}`}>
-                    {sheet.name || 'Untitled Sheet'}
+                  <div className={`font-semibold text-sm truncate flex items-center gap-1.5 ${isActive ? 'text-[var(--text-primary)]' : 'text-[var(--text-muted)]'}`}>
+                    <span className="truncate">{sheet.name || 'Untitled Sheet'}</span>
+                    {isWorking('WORKSHEET', sheet.id) && (
+                      <BriefcaseBusiness size={12} className="text-[var(--accent)] shrink-0" />
+                    )}
                   </div>
                   <div className="text-[10px] text-[var(--text-dim)] font-mono mt-0.5">
                     {rowCount} {rowCount === 1 ? 'row' : 'rows'} · {colCount} {colCount === 1 ? 'col' : 'cols'}
@@ -622,7 +639,8 @@ export function Worksheets() {
               </div>
 
               {/* Action Buttons */}
-              <div className="flex items-center gap-2">
+              <div className="flex items-center gap-2 flex-wrap">
+                <WorkingToggle entityType="WORKSHEET" entityId={activeSheet.id} variant="compact" />
                 <button 
                   onClick={handleOpenAddColModal} 
                   className="px-3 py-1.5 bg-[var(--surface-3)] border border-[var(--border)] hover:border-[var(--accent)] rounded text-xs font-semibold flex items-center gap-1.5 hover:bg-[var(--surface-4)] text-[var(--text-primary)] transition-all shadow-sm"

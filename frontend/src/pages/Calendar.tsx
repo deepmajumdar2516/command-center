@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { useCalendar, useTasks } from '../stores';
+import { useCalendar, useTasks, useWorking } from '../stores';
 import { 
   ChevronLeft, ChevronRight, Plus, Trash2, Edit2, CheckCircle2, 
   Circle, CheckSquare, Calendar as CalIcon, Clock, ExternalLink, X 
@@ -8,15 +8,18 @@ import {
   startOfMonth, endOfMonth, startOfWeek, endOfWeek, format, 
   addDays, isSameMonth, isSameDay, subMonths, addMonths 
 } from 'date-fns';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { getTaskDate, extractDateFromText } from '../utils/dateExtractor';
+import { WorkingFormSwitch, WorkingToggle } from '../components/WorkingToggle';
 
 const COLORS = ['#00d4aa', '#4488ff', '#aa66ff', '#ff4466', '#ffaa00'];
 
 export function Calendar() {
   const { items: calendarEvents, fetch: fetchEvents, add: addEvent, update: updateEvent, remove: removeEvent } = useCalendar();
   const { items: tasks, fetch: fetchTasks, add: addTask, update: updateTask, remove: removeTask } = useTasks();
+  const { isWorking, addWorking, removeWorking } = useWorking();
   const navigate = useNavigate();
+  const [searchParams, setSearchParams] = useSearchParams();
 
   const [currentDate, setCurrentDate] = useState(new Date());
   const [filterType, setFilterType] = useState<'ALL' | 'EVENTS' | 'TASKS'>('ALL');
@@ -24,10 +27,12 @@ export function Calendar() {
   // Event Modal
   const [isEventModalOpen, setIsEventModalOpen] = useState(false);
   const [editingEvent, setEditingEvent] = useState<any>(null);
+  const [eventAddToWorking, setEventAddToWorking] = useState(false);
   
   // Task Creation Modal
   const [isTaskModalOpen, setIsTaskModalOpen] = useState(false);
   const [newTaskDueDate, setNewTaskDueDate] = useState<string>('');
+  const [taskAddToWorking, setTaskAddToWorking] = useState(false);
 
   // Task Detail Modal
   const [selectedTask, setSelectedTask] = useState<any>(null);
@@ -40,7 +45,28 @@ export function Calendar() {
     fetchTasks();
   }, []);
 
-  const handleEventSubmit = (e: React.FormEvent<HTMLFormElement>) => {
+  useEffect(() => {
+    const targetId = searchParams.get('item');
+    if (!targetId) return;
+    const evt = calendarEvents.find((e: any) => e.id === targetId);
+    if (evt) {
+      if (evt.start) setCurrentDate(new Date(evt.start));
+      setEditingEvent(evt);
+      setEventAddToWorking(isWorking('CALENDAR_EVENT', evt.id));
+      setIsEventModalOpen(true);
+      setSearchParams({}, { replace: true });
+      return;
+    }
+    const task = tasks.find((t: any) => t.id === targetId);
+    if (task) {
+      const td = getTaskDate(task);
+      if (td) setCurrentDate(td);
+      setSelectedTask(task);
+      setSearchParams({}, { replace: true });
+    }
+  }, [searchParams, calendarEvents, tasks, setSearchParams, isWorking]);
+
+  const handleEventSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     const formData = new FormData(e.currentTarget);
     const startIso = new Date(`${formData.get('startDate')}T${formData.get('startTime')}`).toISOString();
@@ -58,14 +84,25 @@ export function Calendar() {
       notes: (formData.get('notes') as string) || '',
     };
     
-    if (editingEvent) updateEvent(editingEvent.id, data);
-    else addEvent(data);
+    if (editingEvent) {
+      const updated = await updateEvent(editingEvent.id, data);
+      if (updated) {
+        const wasWorking = isWorking('CALENDAR_EVENT', editingEvent.id);
+        if (eventAddToWorking && !wasWorking) await addWorking('CALENDAR_EVENT', editingEvent.id);
+        else if (!eventAddToWorking && wasWorking) await removeWorking('CALENDAR_EVENT', editingEvent.id);
+      }
+    } else {
+      const created = await addEvent(data);
+      if (created?.id && eventAddToWorking) {
+        await addWorking('CALENDAR_EVENT', created.id);
+      }
+    }
     
     setIsEventModalOpen(false);
     setEditingEvent(null);
   };
 
-  const handleTaskSubmit = (e: React.FormEvent<HTMLFormElement>) => {
+  const handleTaskSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     const formData = new FormData(e.currentTarget);
     const title = formData.get('title') as string;
@@ -83,13 +120,17 @@ export function Calendar() {
       }
     }
 
-    addTask({
+    const created = await addTask({
       title,
       description,
       status: formData.get('status') as string || 'TODO',
       priority: formData.get('priority') as string || 'MEDIUM',
       dueDate,
     });
+
+    if (created?.id && taskAddToWorking) {
+      await addWorking('TASK', created.id);
+    }
 
     setIsTaskModalOpen(false);
   };
@@ -133,12 +174,14 @@ export function Calendar() {
   const openNewEventModal = (d: Date) => {
     setSelectedDate(d);
     setEditingEvent(null);
+    setEventAddToWorking(false);
     setIsEventModalOpen(true);
   };
 
   const openNewTaskModal = (d: Date) => {
     setSelectedDate(d);
     setNewTaskDueDate(format(d, 'yyyy-MM-dd'));
+    setTaskAddToWorking(false);
     setIsTaskModalOpen(true);
   };
 
@@ -258,7 +301,12 @@ export function Calendar() {
                   {dayEvents.map((evt: any) => (
                     <div 
                       key={`evt-${evt.id}`} 
-                      onClick={(e) => { e.stopPropagation(); setEditingEvent(evt); setIsEventModalOpen(true); }}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        setEditingEvent(evt);
+                        setEventAddToWorking(isWorking('CALENDAR_EVENT', evt.id));
+                        setIsEventModalOpen(true);
+                      }}
                       className="text-xs p-1 rounded truncate text-white border border-white/10 hover:brightness-110 shadow-sm cursor-pointer transition-transform hover:scale-[1.01]"
                       style={{ backgroundColor: evt.color || '#4488ff' }}
                       title={`Event: ${evt.title} (${format(new Date(evt.start), 'HH:mm')})`}
@@ -318,9 +366,12 @@ export function Calendar() {
                 <CheckSquare size={18} className="text-[var(--accent)]" />
                 <h2 className="font-bold text-lg text-[var(--text-primary)]">Task Details</h2>
               </div>
-              <button onClick={() => setSelectedTask(null)} className="text-[var(--text-muted)] hover:text-white">
-                <X size={18} />
-              </button>
+              <div className="flex items-center gap-2">
+                <WorkingToggle entityType="TASK" entityId={selectedTask.id} variant="compact" />
+                <button onClick={() => setSelectedTask(null)} className="text-[var(--text-muted)] hover:text-white">
+                  <X size={18} />
+                </button>
+              </div>
             </div>
 
             <div className="p-6 space-y-4">
@@ -477,6 +528,7 @@ export function Calendar() {
                 />
                 <span className="text-[11px] text-[var(--text-dim)] mt-1 block">Mentioning a date in the title will also set the date automatically.</span>
               </div>
+              <WorkingFormSwitch checked={taskAddToWorking} onChange={setTaskAddToWorking} />
             </div>
             <div className="flex justify-end gap-2 mt-6 pt-4 border-t border-[var(--border)]">
               <button type="button" onClick={() => setIsTaskModalOpen(false)} className="px-4 py-2 rounded text-[var(--text-muted)] hover:text-white">Cancel</button>
@@ -536,6 +588,7 @@ export function Calendar() {
                   ))}
                 </div>
               </div>
+              <WorkingFormSwitch checked={eventAddToWorking} onChange={setEventAddToWorking} />
             </div>
             <div className="flex justify-end gap-2 mt-6 pt-4 border-t border-[var(--border)]">
               {editingEvent && <button type="button" onClick={() => { if(window.confirm('Delete event?')) { removeEvent(editingEvent.id); setIsEventModalOpen(false); } }} className="mr-auto px-4 py-2 rounded text-[var(--danger)] hover:bg-[var(--danger)]/10 text-xs">Delete</button>}

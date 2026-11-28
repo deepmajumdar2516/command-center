@@ -1,11 +1,15 @@
 import React, { useEffect, useState, useRef, useCallback } from 'react';
-import { useWhiteboards2 } from '../stores';
+import { useSearchParams } from 'react-router-dom';
+import { useWhiteboards2, useWorking } from '../stores';
 import { Tldraw, Editor } from 'tldraw';
 import 'tldraw/tldraw.css';
-import { Save, Plus, Trash2, Edit2, Check, X } from 'lucide-react';
+import { Save, Plus, Trash2, Edit2, Check, X, BriefcaseBusiness } from 'lucide-react';
+import { WorkingToggle } from '../components/WorkingToggle';
 
 export function Whiteboard2() {
   const { items, fetch, update, add, remove } = useWhiteboards2();
+  const isWorking = useWorking((s) => s.isWorking);
+  const [searchParams, setSearchParams] = useSearchParams();
   const [currentBoardId, setCurrentBoardId] = useState<string | null>(null);
   const [saveStatus, setSaveStatus] = useState('');
   const [isEditingName, setIsEditingName] = useState(false);
@@ -19,12 +23,23 @@ export function Whiteboard2() {
   }, []);
 
   useEffect(() => {
+    if (items.length > 0) {
+      const targetId = searchParams.get('item');
+      if (targetId) {
+        const targeted = items.find((b: any) => b.id === targetId);
+        if (targeted) {
+          setCurrentBoardId(targeted.id);
+          setSearchParams({}, { replace: true });
+          return;
+        }
+      }
+    }
     if (items.length > 0 && !currentBoardId) {
       setCurrentBoardId(items[0].id);
     } else if (items.length === 0 && !currentBoardId) {
       add({ name: 'Default Whiteboard 2', data: {} }).then(() => fetch());
     }
-  }, [items, currentBoardId, add, fetch]);
+  }, [items, currentBoardId, add, fetch, searchParams, setSearchParams]);
 
   const activeBoard = items.find((b: any) => b.id === currentBoardId);
 
@@ -103,7 +118,13 @@ export function Whiteboard2() {
                   : 'bg-[var(--surface-3)] text-[var(--text-muted)] hover:bg-[var(--surface-4)] hover:text-white'
               }`}
             >
-              {board.name}
+              <span>{board.name}</span>
+              {isWorking('WHITEBOARD2', board.id) && (
+                <BriefcaseBusiness
+                  size={12}
+                  className={currentBoardId === board.id ? 'text-black' : 'text-[var(--accent)]'}
+                />
+              )}
             </button>
           ))}
           <button 
@@ -120,6 +141,7 @@ export function Whiteboard2() {
           
           {activeBoard && currentBoardId && (
             <div className="flex items-center gap-2">
+              <WorkingToggle entityType="WHITEBOARD2" entityId={currentBoardId} variant="compact" />
               <button onClick={() => duplicateBoard(activeBoard)} className="p-1.5 hover:bg-[var(--surface-3)] rounded text-xs">Duplicate</button>
               <button onClick={() => deleteBoard(currentBoardId)} className="p-1.5 text-[var(--danger)] hover:bg-[var(--danger)]/20 rounded"><Trash2 size={16}/></button>
               <button 

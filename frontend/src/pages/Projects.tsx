@@ -1,12 +1,13 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { useLocation, useNavigate } from 'react-router-dom';
-import { useIdeas, useProjects } from '../stores';
+import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
+import { useIdeas, useProjects, useWorking } from '../stores';
 import {
   Plus, Search, Trash2, Edit2, Folder, Calendar, ArrowUpDown,
   ExternalLink, GitBranch, Eye, X, Lightbulb, Sparkles, Check
 } from 'lucide-react';
 import { DateInput } from '../components/DateInput';
 import { CollapsibleSection, FormField } from '../components/FormSection';
+import { WorkingFormSwitch, WorkingToggle } from '../components/WorkingToggle';
 import { formatDateDDMMYYYY, isoDateOnlyToTimestamp, toIsoDateOnly } from '../utils/dateFormat';
 import { isValidHttpUrl } from '../utils/validation';
 
@@ -251,7 +252,8 @@ function ProjectDetailModal({
               )}
             </div>
           </div>
-          <div className="flex gap-2 shrink-0">
+          <div className="flex items-center gap-2 shrink-0">
+            <WorkingToggle entityType="PROJECT" entityId={project.id} variant="compact" />
             <button
               onClick={onEdit}
               className="p-2 text-[var(--text-muted)] hover:text-[var(--accent)] transition-colors"
@@ -410,8 +412,10 @@ function InlineProgressSlider({
 export function Projects() {
   const { items, fetch, add, update, remove, loading } = useProjects();
   const { items: ideas, fetch: fetchIdeas } = useIdeas();
+  const { isWorking, addWorking, removeWorking } = useWorking();
   const location = useLocation();
   const navigate = useNavigate();
+  const [searchParams, setSearchParams] = useSearchParams();
 
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState('ALL');
@@ -426,6 +430,7 @@ export function Projects() {
   const [isIdeaPickerOpen, setIsIdeaPickerOpen] = useState(false);
   const [viewingProject, setViewingProject] = useState<any>(null);
   const [editingProgressId, setEditingProgressId] = useState<string | null>(null);
+  const [formAddToWorking, setFormAddToWorking] = useState(false);
 
   const [form, setForm] = useState<ProjectFormState>(() => buildFormFromProject());
   const [errors, setErrors] = useState<Record<string, string>>({});
@@ -435,6 +440,21 @@ export function Projects() {
     fetch();
     fetchIdeas();
   }, [fetch, fetchIdeas]);
+
+  // Support deep linking from Working / Search (?item=<id>&mode=view|edit)
+  useEffect(() => {
+    const targetId = searchParams.get('item');
+    if (!targetId || items.length === 0) return;
+    const target = items.find((p: any) => p.id === targetId);
+    if (!target) return;
+    const mode = searchParams.get('mode');
+    if (mode === 'edit') {
+      openEditProject(target);
+    } else {
+      setViewingProject(target);
+    }
+    setSearchParams({}, { replace: true });
+  }, [searchParams, items, setSearchParams]);
 
   // Support navigating from Ideas page with conversion payload
   useEffect(() => {
@@ -465,6 +485,7 @@ export function Projects() {
     setEditingProject(null);
     setConvertingIdea(null);
     setForm(buildFormFromProject());
+    setFormAddToWorking(false);
     setErrors({});
     setDateValidity({ startDate: true, targetDate: true });
     setIsModalOpen(true);
@@ -475,6 +496,7 @@ export function Projects() {
     setConvertingIdea(null);
     setViewingProject(null);
     setForm(buildFormFromProject(project));
+    setFormAddToWorking(isWorking('PROJECT', project.id));
     setErrors({});
     setDateValidity({ startDate: true, targetDate: true });
     setIsModalOpen(true);
@@ -485,6 +507,7 @@ export function Projects() {
     setEditingProject(null);
     setConvertingIdea(idea);
     setForm(buildFormFromIdea(idea));
+    setFormAddToWorking(false);
     setErrors({});
     setDateValidity({ startDate: true, targetDate: true });
     setIsModalOpen(true);
@@ -580,9 +603,20 @@ export function Projects() {
     }
 
     if (editingProject) {
-      await update(editingProject.id, payload);
+      const updated = await update(editingProject.id, payload);
+      if (updated) {
+        const wasWorking = isWorking('PROJECT', editingProject.id);
+        if (formAddToWorking && !wasWorking) {
+          await addWorking('PROJECT', editingProject.id);
+        } else if (!formAddToWorking && wasWorking) {
+          await removeWorking('PROJECT', editingProject.id);
+        }
+      }
     } else {
-      await add(payload);
+      const created = await add(payload);
+      if (created?.id && formAddToWorking) {
+        await addWorking('PROJECT', created.id);
+      }
     }
 
     setIsModalOpen(false);
@@ -927,18 +961,21 @@ export function Projects() {
                         </span>
                       )}
                     </div>
-                    {project.githubRepo && (
-                      <a
-                        href={project.githubRepo}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        onClick={(e) => e.stopPropagation()}
-                        className="text-[var(--text-muted)] hover:text-[var(--accent)] inline-flex items-center gap-1"
-                        title="Open GitHub Repository"
-                      >
-                        <GitBranch size={13} />
-                      </a>
-                    )}
+                    <div className="flex items-center gap-2 ml-auto">
+                      {project.githubRepo && (
+                        <a
+                          href={project.githubRepo}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          onClick={(e) => e.stopPropagation()}
+                          className="text-[var(--text-muted)] hover:text-[var(--accent)] inline-flex items-center gap-1"
+                          title="Open GitHub Repository"
+                        >
+                          <GitBranch size={13} />
+                        </a>
+                      )}
+                      <WorkingToggle entityType="PROJECT" entityId={project.id} variant="compact" />
+                    </div>
                   </div>
                 </div>
               );
@@ -1266,6 +1303,8 @@ export function Projects() {
                   />
                 </FormField>
               </CollapsibleSection>
+
+              <WorkingFormSwitch checked={formAddToWorking} onChange={setFormAddToWorking} />
             </div>
 
             {/* Footer */}

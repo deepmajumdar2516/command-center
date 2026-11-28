@@ -1,6 +1,6 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.notifications = exports.whiteboards2 = exports.whiteboards = exports.settings = exports.activityLogs = exports.goals = exports.worksheets = exports.learningItems = exports.applications = exports.ideas = exports.calendarEvents = exports.notes = exports.project2Links = exports.project2Files = exports.projects2 = exports.projects = exports.tasks = void 0;
+exports.workingItems = exports.notifications = exports.whiteboards2 = exports.whiteboards = exports.settings = exports.activityLogs = exports.goals = exports.worksheets = exports.learningItems = exports.applications = exports.ideas = exports.calendarEvents = exports.notes = exports.project2Links = exports.project2Files = exports.projects2 = exports.projects = exports.tasks = void 0;
 const pg_core_1 = require("drizzle-orm/pg-core");
 exports.tasks = (0, pg_core_1.pgTable)("tasks", {
     id: (0, pg_core_1.uuid)("id").defaultRandom().primaryKey(),
@@ -254,3 +254,13 @@ exports.notifications = (0, pg_core_1.pgTable)("notifications", {
     entityType: (0, pg_core_1.text)("entity_type"),
     createdAt: (0, pg_core_1.timestamp)("created_at").defaultNow().notNull(),
 });
+exports.workingItems = (0, pg_core_1.pgTable)("working_items", {
+    id: (0, pg_core_1.uuid)("id").defaultRandom().primaryKey(),
+    userId: (0, pg_core_1.text)("user_id").notNull().default("global"),
+    entityType: (0, pg_core_1.text)("entity_type").notNull(),
+    entityId: (0, pg_core_1.uuid)("entity_id").notNull(),
+    createdAt: (0, pg_core_1.timestamp)("created_at").defaultNow().notNull(),
+}, (table) => [
+    (0, pg_core_1.uniqueIndex)("working_items_user_entity_unique_idx").on(table.userId, table.entityType, table.entityId),
+    (0, pg_core_1.index)("working_items_user_created_idx").on(table.userId, table.createdAt),
+]);

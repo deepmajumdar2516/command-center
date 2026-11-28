@@ -1,11 +1,13 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { useGoals } from '../stores';
+import { useSearchParams } from 'react-router-dom';
+import { useGoals, useWorking } from '../stores';
 import {
   Plus, Search, Trash2, Edit2, Target, Calendar, ArrowUpDown,
   Eye, X, Check, CheckCircle2, Circle, Flag, Zap, ListChecks
 } from 'lucide-react';
 import { DateInput } from '../components/DateInput';
 import { CollapsibleSection, FormField } from '../components/FormSection';
+import { WorkingFormSwitch, WorkingToggle } from '../components/WorkingToggle';
 import { formatDateDDMMYYYY, isoDateOnlyToTimestamp, toIsoDateOnly } from '../utils/dateFormat';
 
 const GOAL_STATUSES = [
@@ -252,7 +254,8 @@ function GoalDetailModal({
               )}
             </div>
           </div>
-          <div className="flex gap-1.5 shrink-0">
+          <div className="flex items-center gap-1.5 shrink-0">
+            <WorkingToggle entityType="GOAL" entityId={goal.id} variant="compact" />
             <button
               onClick={onEdit}
               className="p-2 text-[var(--text-muted)] hover:text-[var(--accent)] transition-colors"
@@ -445,6 +448,8 @@ function GoalDetailModal({
 
 export function Goals() {
   const { items, fetch, add, update, remove, loading } = useGoals();
+  const { isWorking, addWorking, removeWorking } = useWorking();
+  const [searchParams, setSearchParams] = useSearchParams();
 
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState('ALL');
@@ -456,6 +461,7 @@ export function Goals() {
   const [editingGoal, setEditingGoal] = useState<any>(null);
   const [viewingGoal, setViewingGoal] = useState<any>(null);
   const [editingProgressId, setEditingProgressId] = useState<string | null>(null);
+  const [formAddToWorking, setFormAddToWorking] = useState(false);
 
   const [form, setForm] = useState<GoalFormState>(() => buildFormFromGoal());
   const [errors, setErrors] = useState<Record<string, string>>({});
@@ -468,6 +474,19 @@ export function Goals() {
   useEffect(() => {
     fetch();
   }, [fetch]);
+
+  useEffect(() => {
+    const targetId = searchParams.get('item');
+    if (!targetId || items.length === 0) return;
+    const found = items.find((g: any) => g.id === targetId);
+    if (!found) return;
+    if (searchParams.get('mode') === 'edit') {
+      openEditGoal(found);
+    } else {
+      setViewingGoal(found);
+    }
+    setSearchParams({}, { replace: true });
+  }, [searchParams, items, setSearchParams]);
 
   const availableCategories = useMemo(() => {
     const set = new Set<string>(GOAL_CATEGORIES);
@@ -482,6 +501,7 @@ export function Goals() {
   const openNewGoal = () => {
     setEditingGoal(null);
     setForm(buildFormFromGoal());
+    setFormAddToWorking(false);
     setErrors({});
     setDateValidity({ startDate: true, targetDate: true, milestones: {} });
     setIsModalOpen(true);
@@ -491,6 +511,7 @@ export function Goals() {
     setEditingGoal(goal);
     setViewingGoal(null);
     setForm(buildFormFromGoal(goal));
+    setFormAddToWorking(isWorking('GOAL', goal.id));
     setErrors({});
     setDateValidity({ startDate: true, targetDate: true, milestones: {} });
     setIsModalOpen(true);
@@ -631,9 +652,20 @@ export function Goals() {
     };
 
     if (editingGoal) {
-      await update(editingGoal.id, payload);
+      const updated = await update(editingGoal.id, payload);
+      if (updated) {
+        const wasWorking = isWorking('GOAL', editingGoal.id);
+        if (formAddToWorking && !wasWorking) {
+          await addWorking('GOAL', editingGoal.id);
+        } else if (!formAddToWorking && wasWorking) {
+          await removeWorking('GOAL', editingGoal.id);
+        }
+      }
     } else {
-      await add(payload);
+      const created = await add(payload);
+      if (created?.id && formAddToWorking) {
+        await addWorking('GOAL', created.id);
+      }
     }
 
     setIsModalOpen(false);
@@ -846,8 +878,8 @@ export function Goals() {
             )}
           </div>
 
-          {(goal.startDate || goal.targetDate) && (
-            <div className="pt-2 border-t border-[var(--border)] flex flex-wrap justify-between gap-2 text-[11px] text-[var(--text-dim)]">
+          <div className="pt-2 border-t border-[var(--border)] flex flex-wrap items-center justify-between gap-2 text-[11px] text-[var(--text-dim)]">
+            <div className="flex flex-wrap items-center gap-3">
               {goal.startDate && (
                 <span className="flex items-center gap-1">
                   <Calendar size={10} /> Start: {formatDateDDMMYYYY(goal.startDate)}
@@ -863,7 +895,8 @@ export function Goals() {
                 </span>
               )}
             </div>
-          )}
+            <WorkingToggle entityType="GOAL" entityId={goal.id} variant="compact" className="ml-auto" />
+          </div>
         </div>
       </div>
     );
@@ -1372,6 +1405,8 @@ export function Goals() {
                   />
                 </FormField>
               </CollapsibleSection>
+
+              <WorkingFormSwitch checked={formAddToWorking} onChange={setFormAddToWorking} />
             </div>
 
             {/* Footer */}

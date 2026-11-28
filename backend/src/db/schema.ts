@@ -1,4 +1,4 @@
-import { pgTable, uuid, text, timestamp, boolean, integer, json } from "drizzle-orm/pg-core";
+import { pgTable, uuid, text, timestamp, boolean, integer, json, uniqueIndex, index } from "drizzle-orm/pg-core";
 
 export const tasks = pgTable("tasks", {
   id: uuid("id").defaultRandom().primaryKey(),
@@ -268,3 +268,22 @@ export const notifications = pgTable("notifications", {
   entityType: text("entity_type"),
   createdAt: timestamp("created_at").defaultNow().notNull(),
 });
+
+export const workingItems = pgTable(
+  "working_items",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    userId: text("user_id").notNull().default("global"),
+    entityType: text("entity_type").notNull(),
+    entityId: uuid("entity_id").notNull(),
+    createdAt: timestamp("created_at").defaultNow().notNull(),
+  },
+  (table) => [
+    uniqueIndex("working_items_user_entity_unique_idx").on(
+      table.userId,
+      table.entityType,
+      table.entityId
+    ),
+    index("working_items_user_created_idx").on(table.userId, table.createdAt),
+  ]
+);

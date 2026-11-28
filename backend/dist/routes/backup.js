@@ -24,6 +24,7 @@ exports.backupRouter.get('/export', async (req, res) => {
                 whiteboards: await db_1.db.select().from(schema_1.whiteboards),
                 settings: await db_1.db.select().from(schema_1.settings),
                 notifications: await db_1.db.select().from(schema_1.notifications),
+                workingItems: await db_1.db.select().from(schema_1.workingItems),
             }
         };
         res.setHeader('Content-Type', 'application/json');
@@ -95,6 +96,10 @@ exports.backupRouter.post('/import', async (req, res) => {
             if (data.notifications) {
                 await tx.delete(schema_1.notifications);
                 await tx.insert(schema_1.notifications).values(data.notifications);
+            }
+            await tx.delete(schema_1.workingItems);
+            if (Array.isArray(data.workingItems) && data.workingItems.length > 0) {
+                await tx.insert(schema_1.workingItems).values(data.workingItems);
             }
         });
         res.json({ success: true });

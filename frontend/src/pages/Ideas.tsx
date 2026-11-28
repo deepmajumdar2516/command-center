@@ -1,7 +1,8 @@
 import React, { useEffect, useState, useMemo } from 'react';
-import { useNavigate } from 'react-router-dom';
-import { useIdeas } from '../stores';
+import { useNavigate, useSearchParams } from 'react-router-dom';
+import { useIdeas, useWorking } from '../stores';
 import { Plus, Search, Trash2, Edit2, Lightbulb, ChevronDown, ChevronRight, X, ExternalLink, Calendar, ArrowUpDown, Eye, Rocket } from 'lucide-react';
+import { WorkingFormSwitch, WorkingToggle } from '../components/WorkingToggle';
 
 const STATUSES = ['EXPLORING', 'VALIDATED', 'BUILDING', 'COMPLETED', 'ABANDONED'];
 const PRIORITIES = ['CRITICAL', 'HIGH', 'MEDIUM', 'LOW'];
@@ -70,6 +71,7 @@ function IdeaDetailModal({ idea, onClose, onEdit, onConvertToProject }: { idea: 
             </div>
           </div>
           <div className="flex gap-2 shrink-0 items-center">
+            <WorkingToggle entityType="IDEA" entityId={idea.id} variant="compact" />
             <button
               onClick={onConvertToProject}
               className="flex items-center gap-1.5 px-3 py-1.5 rounded bg-[var(--accent)]/15 text-[var(--accent)] border border-[var(--accent)]/30 hover:bg-[var(--accent)] hover:text-black text-xs font-bold transition-colors"
@@ -216,7 +218,9 @@ function IdeaDetailModal({ idea, onClose, onEdit, onConvertToProject }: { idea: 
 
 export function Ideas() {
   const navigate = useNavigate();
+  const [searchParams, setSearchParams] = useSearchParams();
   const { items, fetch, add, update, remove, loading } = useIdeas();
+  const { isWorking, addWorking, removeWorking } = useWorking();
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState('ALL');
   const [priorityFilter, setPriorityFilter] = useState('ALL');
@@ -226,12 +230,26 @@ export function Ideas() {
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editingIdea, setEditingIdea] = useState<any>(null);
   const [viewingIdea, setViewingIdea] = useState<any>(null);
+  const [formAddToWorking, setFormAddToWorking] = useState(false);
 
   useEffect(() => {
     fetch();
   }, [fetch]);
 
-  const handleSubmit = (e: React.FormEvent<HTMLFormElement>) => {
+  useEffect(() => {
+    const targetId = searchParams.get('item');
+    if (!targetId || items.length === 0) return;
+    const found = items.find((i: any) => i.id === targetId);
+    if (!found) return;
+    if (searchParams.get('mode') === 'edit') {
+      openEditIdea(found);
+    } else {
+      setViewingIdea(found);
+    }
+    setSearchParams({}, { replace: true });
+  }, [searchParams, items, setSearchParams]);
+
+  const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     const formData = new FormData(e.currentTarget);
 
@@ -264,8 +282,22 @@ export function Ideas() {
       additionalNotes: formData.get('additionalNotes') as string || null,
     };
 
-    if (editingIdea) update(editingIdea.id, data);
-    else add(data);
+    if (editingIdea) {
+      const updated = await update(editingIdea.id, data);
+      if (updated) {
+        const wasWorking = isWorking('IDEA', editingIdea.id);
+        if (formAddToWorking && !wasWorking) {
+          await addWorking('IDEA', editingIdea.id);
+        } else if (!formAddToWorking && wasWorking) {
+          await removeWorking('IDEA', editingIdea.id);
+        }
+      }
+    } else {
+      const created = await add(data);
+      if (created?.id && formAddToWorking) {
+        await addWorking('IDEA', created.id);
+      }
+    }
 
     setIsModalOpen(false);
     setEditingIdea(null);
@@ -311,8 +343,17 @@ export function Ideas() {
     return result;
   }, [items, search, statusFilter, priorityFilter, categoryFilter, sortField, sortDir]);
 
-  const openNewIdea = () => { setEditingIdea(null); setIsModalOpen(true); };
-  const openEditIdea = (idea: any) => { setEditingIdea(idea); setIsModalOpen(true); setViewingIdea(null); };
+  const openNewIdea = () => {
+    setEditingIdea(null);
+    setFormAddToWorking(false);
+    setIsModalOpen(true);
+  };
+  const openEditIdea = (idea: any) => {
+    setEditingIdea(idea);
+    setFormAddToWorking(isWorking('IDEA', idea.id));
+    setIsModalOpen(true);
+    setViewingIdea(null);
+  };
   const handleConvertToProject = (idea: any) => {
     setViewingIdea(null);
     navigate('/projects', { state: { convertFromIdea: idea } });
@@ -398,7 +439,12 @@ export function Ideas() {
               <div key={idea.id} className="bg-[var(--surface)] border border-[var(--border)] rounded-lg flex flex-col group overflow-hidden hover:border-[var(--accent)]/30 transition-colors">
                 <div className="p-4 border-b border-[var(--border)] bg-[var(--surface-2)]">
                   <div className="flex justify-between items-start mb-2">
-                    <h3 className="font-bold text-[var(--text-primary)] line-clamp-2 flex-1 mr-2">{idea.title}</h3>
+                    <h3
+                      onClick={() => setViewingIdea(idea)}
+                      className="font-bold text-[var(--text-primary)] hover:text-[var(--accent)] cursor-pointer line-clamp-2 flex-1 mr-2"
+                    >
+                      {idea.title}
+                    </h3>
                     <div className="flex gap-1 opacity-0 group-hover:opacity-100 transition-opacity shrink-0">
                       <button onClick={() => handleConvertToProject(idea)} className="p-1 text-[var(--text-muted)] hover:text-[var(--accent)]" title="Convert to Project"><Rocket size={14} /></button>
                       <button onClick={() => setViewingIdea(idea)} className="p-1 text-[var(--text-muted)] hover:text-[var(--accent)]" title="View"><Eye size={14} /></button>
@@ -428,7 +474,7 @@ export function Ideas() {
                   )}
                 </div>
 
-                {/* Footer: dates + tech stack */}
+                {/* Footer: dates + tech stack + working toggle */}
                 <div className="px-4 py-2 bg-[var(--surface-2)] border-t border-[var(--border)] flex flex-wrap items-center justify-between gap-2">
                   <div className="flex items-center gap-3 text-[10px] text-[var(--text-dim)]">
                     <span>{new Date(idea.createdAt).toLocaleDateString()}</span>
@@ -438,14 +484,17 @@ export function Ideas() {
                       </span>
                     )}
                   </div>
-                  {idea.techStack && idea.techStack.length > 0 && (
-                    <div className="flex flex-wrap gap-1 justify-end">
-                      {idea.techStack.slice(0, 3).map((tech: string, i: number) => (
-                        <span key={i} className="text-[9px] px-1.5 py-0.5 rounded bg-[var(--accent)]/10 text-[var(--accent)] border border-[var(--accent)]/20">{tech}</span>
-                      ))}
-                      {idea.techStack.length > 3 && <span className="text-[9px] px-1.5 py-0.5 text-[var(--text-dim)]">+{idea.techStack.length - 3}</span>}
-                    </div>
-                  )}
+                  <div className="flex items-center gap-2 ml-auto">
+                    {idea.techStack && idea.techStack.length > 0 && (
+                      <div className="flex flex-wrap gap-1 justify-end">
+                        {idea.techStack.slice(0, 2).map((tech: string, i: number) => (
+                          <span key={i} className="text-[9px] px-1.5 py-0.5 rounded bg-[var(--accent)]/10 text-[var(--accent)] border border-[var(--accent)]/20">{tech}</span>
+                        ))}
+                        {idea.techStack.length > 2 && <span className="text-[9px] px-1.5 py-0.5 text-[var(--text-dim)]">+{idea.techStack.length - 2}</span>}
+                      </div>
+                    )}
+                    <WorkingToggle entityType="IDEA" entityId={idea.id} variant="compact" />
+                  </div>
                 </div>
               </div>
             ))}
@@ -557,6 +606,8 @@ export function Ideas() {
                   <textarea name="additionalNotes" defaultValue={editingIdea?.additionalNotes} placeholder="Any other information..." className={textareaClass} rows={3} />
                 </FormField>
               </CollapsibleSection>
+
+              <WorkingFormSwitch checked={formAddToWorking} onChange={setFormAddToWorking} />
             </div>
 
             {/* Footer buttons */}

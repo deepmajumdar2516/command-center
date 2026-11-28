@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { useApplications } from '../stores';
+import { useSearchParams } from 'react-router-dom';
+import { useApplications, useWorking } from '../stores';
 import {
   Plus, Search, Trash2, Edit2, LayoutList, Columns, Briefcase,
   MapPin, DollarSign, Calendar, Clock, ExternalLink, Globe, Mail,
@@ -7,6 +8,7 @@ import {
 } from 'lucide-react';
 import { DateInput } from '../components/DateInput';
 import { CollapsibleSection, FormField } from '../components/FormSection';
+import { WorkingFormSwitch, WorkingToggle } from '../components/WorkingToggle';
 import { formatDateDDMMYYYY, isoDateOnlyToTimestamp, toIsoDateOnly } from '../utils/dateFormat';
 import { isValidEmail, isValidHttpUrl } from '../utils/validation';
 
@@ -357,7 +359,8 @@ function ApplicationDetailModal({
               </div>
             </div>
           </div>
-          <div className="flex gap-1.5 shrink-0">
+          <div className="flex items-center gap-1.5 shrink-0">
+            <WorkingToggle entityType="APPLICATION" entityId={app.id} variant="compact" />
             <button
               onClick={onEdit}
               className="p-2 text-[var(--text-muted)] hover:text-[var(--accent)] transition-colors"
@@ -535,6 +538,8 @@ function ApplicationDetailModal({
 
 export function Applications() {
   const { items, fetch, add, update, remove, loading } = useApplications();
+  const { isWorking, addWorking, removeWorking } = useWorking();
+  const [searchParams, setSearchParams] = useSearchParams();
   const [view, setView] = useState<'KANBAN' | 'TABLE'>('KANBAN');
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState('ALL');
@@ -546,6 +551,7 @@ export function Applications() {
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editingApp, setEditingApp] = useState<any>(null);
   const [viewingApp, setViewingApp] = useState<any>(null);
+  const [formAddToWorking, setFormAddToWorking] = useState(false);
 
   const [form, setForm] = useState<ApplicationFormState>(() => buildFormFromApp());
   const [errors, setErrors] = useState<Record<string, string>>({});
@@ -558,6 +564,19 @@ export function Applications() {
   useEffect(() => {
     fetch();
   }, [fetch]);
+
+  useEffect(() => {
+    const targetId = searchParams.get('item');
+    if (!targetId || items.length === 0) return;
+    const found = items.find((a: any) => a.id === targetId);
+    if (!found) return;
+    if (searchParams.get('mode') === 'edit') {
+      openEditApplication(found);
+    } else {
+      setViewingApp(found);
+    }
+    setSearchParams({}, { replace: true });
+  }, [searchParams, items, setSearchParams]);
 
   const availableLocations = useMemo(() => {
     const set = new Set<string>();
@@ -583,6 +602,7 @@ export function Applications() {
   const openNewApplication = () => {
     setEditingApp(null);
     setForm(buildFormFromApp());
+    setFormAddToWorking(false);
     setErrors({});
     setDateValidity({ applicationDate: true, interviewDate: true, followUpDate: true });
     setIsModalOpen(true);
@@ -592,6 +612,7 @@ export function Applications() {
     setEditingApp(app);
     setViewingApp(null);
     setForm(buildFormFromApp(app));
+    setFormAddToWorking(isWorking('APPLICATION', app.id));
     setErrors({});
     setDateValidity({ applicationDate: true, interviewDate: true, followUpDate: true });
     setIsModalOpen(true);
@@ -668,9 +689,20 @@ export function Applications() {
     };
 
     if (editingApp) {
-      await update(editingApp.id, payload);
+      const updated = await update(editingApp.id, payload);
+      if (updated) {
+        const wasWorking = isWorking('APPLICATION', editingApp.id);
+        if (formAddToWorking && !wasWorking) {
+          await addWorking('APPLICATION', editingApp.id);
+        } else if (!formAddToWorking && wasWorking) {
+          await removeWorking('APPLICATION', editingApp.id);
+        }
+      }
     } else {
-      await add(payload);
+      const created = await add(payload);
+      if (created?.id && formAddToWorking) {
+        await addWorking('APPLICATION', created.id);
+      }
     }
 
     setIsModalOpen(false);
@@ -1022,8 +1054,8 @@ export function Applications() {
                             )}
                           </div>
 
-                          {/* Quick status select */}
-                          <div onClick={(e) => e.stopPropagation()} className="pt-1 border-t border-[var(--border)]/60">
+                          {/* Quick status select & Add to Working */}
+                          <div onClick={(e) => e.stopPropagation()} className="pt-1.5 border-t border-[var(--border)]/60 flex flex-col gap-1.5">
                             <select
                               value={app.status}
                               onChange={(e) => handleQuickStatusUpdate(app.id, e.target.value)}
@@ -1036,6 +1068,12 @@ export function Applications() {
                                 </option>
                               ))}
                             </select>
+                            <WorkingToggle
+                              entityType="APPLICATION"
+                              entityId={app.id}
+                              variant="compact"
+                              className="w-full justify-center"
+                            />
                           </div>
                         </div>
                       ))
@@ -1124,7 +1162,8 @@ export function Applications() {
                         )}
                       </td>
                       <td className="p-3 text-right" onClick={(e) => e.stopPropagation()}>
-                        <div className="flex justify-end gap-1">
+                        <div className="flex justify-end items-center gap-1">
+                          <WorkingToggle entityType="APPLICATION" entityId={app.id} variant="icon" />
                           <button
                             onClick={() => setViewingApp(app)}
                             className="p-1.5 text-[var(--text-muted)] hover:text-[var(--accent)]"
@@ -1495,6 +1534,8 @@ export function Applications() {
                   />
                 </FormField>
               </CollapsibleSection>
+
+              <WorkingFormSwitch checked={formAddToWorking} onChange={setFormAddToWorking} />
             </div>
 
             {/* Footer */}

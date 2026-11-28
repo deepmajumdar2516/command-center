@@ -2,7 +2,7 @@ import { Router } from 'express';
 import { db } from '../db';
 import { 
   tasks, projects, notes, calendarEvents, ideas, applications, 
-  learningItems, worksheets, goals, activityLogs, whiteboards, settings, notifications
+  learningItems, worksheets, goals, activityLogs, whiteboards, settings, notifications, workingItems
 } from '../db/schema';
 
 export const backupRouter = Router();
@@ -26,6 +26,7 @@ backupRouter.get('/export', async (req, res) => {
         whiteboards: await db.select().from(whiteboards),
         settings: await db.select().from(settings),
         notifications: await db.select().from(notifications),
+        workingItems: await db.select().from(workingItems),
       }
     };
     
@@ -65,6 +66,10 @@ backupRouter.post('/import', async (req, res) => {
         await tx.insert(settings).values(data.settings); 
       }
       if (data.notifications) { await tx.delete(notifications); await tx.insert(notifications).values(data.notifications); }
+      await tx.delete(workingItems);
+      if (Array.isArray(data.workingItems) && data.workingItems.length > 0) {
+        await tx.insert(workingItems).values(data.workingItems);
+      }
     });
 
     res.json({ success: true });

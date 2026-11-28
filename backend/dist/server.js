@@ -27,6 +27,7 @@ const search_1 = require("./routes/search");
 const notifications_1 = require("./routes/notifications");
 const analytics_1 = require("./routes/analytics");
 const backup_1 = require("./routes/backup");
+const working_1 = __importDefault(require("./routes/working"));
 const path_1 = __importDefault(require("path"));
 const express_basic_auth_1 = __importDefault(require("express-basic-auth"));
 dotenv_1.default.config();
@@ -76,6 +77,28 @@ app.use('/api/search', search_1.searchRouter);
 app.use('/api/notifications', notifications_1.notificationsRouter);
 app.use('/api/analytics', analytics_1.analyticsRouter);
 app.use('/api/backup', backup_1.backupRouter);
+app.use('/api/working', working_1.default);
+async function ensureWorkingItemsSchema() {
+    try {
+        await db_1.pool.query(`
+      CREATE TABLE IF NOT EXISTS "working_items" (
+        "id" uuid PRIMARY KEY DEFAULT gen_random_uuid() NOT NULL,
+        "user_id" text DEFAULT 'global' NOT NULL,
+        "entity_type" text NOT NULL,
+        "entity_id" uuid NOT NULL,
+        "created_at" timestamp DEFAULT now() NOT NULL
+      );
+      CREATE UNIQUE INDEX IF NOT EXISTS "working_items_user_entity_unique_idx"
+        ON "working_items" ("user_id", "entity_type", "entity_id");
+      CREATE INDEX IF NOT EXISTS "working_items_user_created_idx"
+        ON "working_items" ("user_id", "created_at");
+    `);
+    }
+    catch (error) {
+        console.error('[Startup] Failed to ensure working_items schema:', error);
+    }
+}
+void ensureWorkingItemsSchema();
 // Serve frontend in production
 const frontendPath = path_1.default.join(__dirname, '../../frontend/dist');
 app.use(express_1.default.static(frontendPath));

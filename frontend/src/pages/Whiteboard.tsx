@@ -1,10 +1,12 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { useWhiteboards } from '../stores';
 import {
   Pen, Eraser, Square, Circle, Minus, MousePointer2, Type, Hand,
   Undo2, Redo2, Trash2, Save, Download, ZoomIn, ZoomOut, Maximize
 } from 'lucide-react';
 import { v4 as uuidv4 } from 'uuid';
+import { WorkingToggle } from '../components/WorkingToggle';
 
 type Tool = 'pen' | 'eraser' | 'rectangle' | 'circle' | 'line' | 'text' | 'select' | 'pan';
 
@@ -23,6 +25,7 @@ interface DrawingElement {
 
 export function Whiteboard() {
   const { items, fetch, update, add } = useWhiteboards();
+  const [searchParams, setSearchParams] = useSearchParams();
   const canvasRef = useRef<HTMLCanvasElement>(null);
   
   const [currentBoardId, setCurrentBoardId] = useState<string | null>(null);
@@ -45,6 +48,22 @@ export function Whiteboard() {
   }, []);
 
   useEffect(() => {
+    if (items.length > 0) {
+      const targetId = searchParams.get('item');
+      if (targetId) {
+        const targeted = items.find((b: any) => b.id === targetId);
+        if (targeted) {
+          setCurrentBoardId(targeted.id);
+          if (targeted.data) {
+            setElements(targeted.data);
+            setHistory([targeted.data]);
+            setHistoryStep(0);
+          }
+          setSearchParams({}, { replace: true });
+          return;
+        }
+      }
+    }
     if (items.length > 0 && !currentBoardId) {
       const activeBoard = items[0];
       setCurrentBoardId(activeBoard.id);
@@ -57,7 +76,7 @@ export function Whiteboard() {
       // Create first board automatically
       add({ name: 'Default Whiteboard', data: [] }).then(() => fetch());
     }
-  }, [items, currentBoardId, add, fetch]);
+  }, [items, currentBoardId, add, fetch, searchParams, setSearchParams]);
 
   const saveStateToHistory = (newElements: DrawingElement[]) => {
     const newHistory = history.slice(0, historyStep + 1);
@@ -418,6 +437,7 @@ export function Whiteboard() {
         <h2 className="text-2xl font-bold font-mono tracking-tight text-[var(--text-primary)]">Whiteboard</h2>
         <div className="flex gap-2 text-xs font-mono items-center">
           {saveStatus && <span className="text-[var(--accent)]">{saveStatus}</span>}
+          {currentBoardId && <WorkingToggle entityType="WHITEBOARD" entityId={currentBoardId} variant="compact" />}
           <button onClick={undo} disabled={historyStep <= 0} className="p-2 hover:bg-[var(--surface-3)] rounded disabled:opacity-50"><Undo2 size={16} /></button>
           <button onClick={redo} disabled={historyStep >= history.length - 1} className="p-2 hover:bg-[var(--surface-3)] rounded disabled:opacity-50"><Redo2 size={16} /></button>
           <button onClick={clear} className="p-2 hover:bg-[var(--danger)]/20 text-[var(--danger)] rounded ml-2"><Trash2 size={16} /></button>

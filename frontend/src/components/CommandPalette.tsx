@@ -1,9 +1,10 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { Search, Folder, CheckSquare, Calendar, FileText, Lightbulb, Briefcase, BookOpen, Target, Settings, X, ChevronRight } from 'lucide-react';
+import { Search, Folder, CheckSquare, Calendar, FileText, Lightbulb, Briefcase, BookOpen, Target, X, ChevronRight, BriefcaseBusiness } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
-import { API_URL, apiFetch } from '../services/api';
+import { apiFetch } from '../services/api';
 
 const ICONS: Record<string, React.ReactNode> = {
+  working: <BriefcaseBusiness size={16} />,
   task: <CheckSquare size={16} />,
   project: <Folder size={16} />,
   project2: <Folder size={16} />,
@@ -16,6 +17,7 @@ const ICONS: Record<string, React.ReactNode> = {
 };
 
 const PATHS: Record<string, string> = {
+  working: '/working',
   task: '/tasks',
   project: '/projects',
   project2: '/projects2',
@@ -90,9 +92,8 @@ export function CommandPalette() {
 
   const selectResult = (result: any) => {
     setOpen(false);
-    navigate(PATHS[result.type] || '/');
-    // We could ideally open the exact item if we implement deep linking or modals, 
-    // but navigating to the page is the first step.
+    const basePath = PATHS[result.type] || '/';
+    navigate(result.id ? `${basePath}?item=${encodeURIComponent(result.id)}&mode=view` : basePath);
   };
 
   if (!open) return null;

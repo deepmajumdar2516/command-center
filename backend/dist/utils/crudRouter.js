@@ -4,8 +4,10 @@ exports.createCrudRouter = createCrudRouter;
 const express_1 = require("express");
 const db_1 = require("../db");
 const drizzle_orm_1 = require("drizzle-orm");
+const workingRegistry_1 = require("./workingRegistry");
 function createCrudRouter(table, logEntityName) {
     const router = (0, express_1.Router)();
+    const workingEntityType = (0, workingRegistry_1.getEntityTypeForTable)(table);
     router.get('/', async (req, res) => {
         try {
             let records;
@@ -62,6 +64,9 @@ function createCrudRouter(table, logEntityName) {
             const [record] = (await db_1.db.update(table).set(payload).where((0, drizzle_orm_1.eq)(table.id, req.params.id)).returning());
             if (!record)
                 return res.status(404).json({ error: 'Not found' });
+            if (workingEntityType && record.deletedAt) {
+                await (0, workingRegistry_1.removeWorkingReferencesForEntity)(workingEntityType, req.params.id);
+            }
             res.json(record);
         }
         catch (error) {
@@ -81,6 +86,9 @@ function createCrudRouter(table, logEntityName) {
             }
             if (!record)
                 return res.status(404).json({ error: 'Not found' });
+            if (workingEntityType) {
+                await (0, workingRegistry_1.removeWorkingReferencesForEntity)(workingEntityType, req.params.id);
+            }
             res.json({ success: true, record });
         }
         catch (error) {
