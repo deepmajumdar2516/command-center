@@ -14,7 +14,6 @@ import { Tasks } from './pages/Tasks';
 import { Applications } from './pages/Applications';
 import { Worksheets } from './pages/Worksheets';
 import { Calendar } from './pages/Calendar';
-import { Projects } from './pages/Projects';
 import { Notes } from './pages/Notes';
 import { Ideas } from './pages/Ideas';
 import { Workspace } from './pages/Workspace';
@@ -32,7 +31,6 @@ const navItems = [
   { path: '/', label: 'Dashboard', icon: LayoutDashboard },
   { path: '/working', label: 'Working', icon: BriefcaseBusiness },
   { path: '/tasks', label: 'Tasks', icon: CheckSquare },
-  { path: '/projects', label: 'Projects', icon: Folder },
   { path: '/projects2', label: 'Project2', icon: Folder },
   { path: '/workspace', label: 'Workspace', icon: Terminal },
   { path: '/notes', label: 'Notes', icon: FileText },
@@ -197,7 +195,6 @@ export default function App() {
           <Route path="/" element={<Dashboard />} />
           <Route path="/working" element={<Working />} />
           <Route path="/tasks" element={<Tasks />} />
-          <Route path="/projects" element={<Projects />} />
           <Route path="/projects2" element={<Projects2 />} />
           <Route path="/notes" element={<Notes />} />
           <Route path="/calendar" element={<Calendar />} />

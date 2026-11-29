@@ -25,27 +25,6 @@ function normalizeTags(raw) {
     return raw.map((t) => (typeof t === 'string' ? t.trim() : '')).filter(Boolean);
 }
 exports.WORKING_ENTITY_CONFIG = {
-    PROJECT: {
-        entityType: 'PROJECT',
-        table: schema_1.projects,
-        hasDeletedAt: true,
-        categoryGroup: 'PROJECTS',
-        sectionLabel: 'Projects',
-        routePath: '/projects',
-        resourceKey: 'projects',
-        supportsDelete: true,
-        extractMeta: (r) => ({
-            title: r.name || 'Untitled Project',
-            description: r.description || null,
-            status: r.status || null,
-            priority: r.priority || null,
-            tags: normalizeTags(r.tags).length > 0 ? normalizeTags(r.tags) : normalizeTags(r.techStack),
-            category: r.category || null,
-            progress: typeof r.progress === 'number' ? r.progress : null,
-            dueDate: r.targetDate || null,
-            updatedAt: r.updatedAt || r.createdAt || null,
-        }),
-    },
     PROJECT2: {
         entityType: 'PROJECT2',
         table: schema_1.projects2,

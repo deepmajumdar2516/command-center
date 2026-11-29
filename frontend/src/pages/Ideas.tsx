@@ -356,7 +356,7 @@ export function Ideas() {
   };
   const handleConvertToProject = (idea: any) => {
     setViewingIdea(null);
-    navigate('/projects', { state: { convertFromIdea: idea } });
+    navigate('/projects2', { state: { convertFromIdea: idea } });
   };
 
   return (

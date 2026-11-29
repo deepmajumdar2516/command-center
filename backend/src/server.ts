@@ -6,7 +6,6 @@ import { sql } from 'drizzle-orm';
 import { activityLogs } from './db/schema';
 
 import tasksRouter from './routes/tasks';
-import projectsRouter from './routes/projects';
 import { projects2Router } from './routes/projects2';
 import { project2FilesRouter } from './routes/project2Files';
 import { project2LinksRouter } from './routes/project2Links';
@@ -64,7 +63,6 @@ app.get('/api/health', async (req, res) => {
 });
 
 app.use('/api/tasks', tasksRouter);
-app.use('/api/projects', projectsRouter);
 app.use('/api/projects2', projects2Router);
 app.use('/api/project2Files', project2FilesRouter);
 app.use('/api/project2Links', project2LinksRouter);

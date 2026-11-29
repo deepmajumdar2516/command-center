@@ -19,7 +19,6 @@ interface DeletedItem {
 
 const MODULE_CONFIG: Record<string, { label: string; icon: React.ElementType; color: string }> = {
   tasks: { label: 'Tasks', icon: CheckSquare, color: 'text-emerald-400 bg-emerald-500/10 border-emerald-500/20' },
-  projects: { label: 'Projects', icon: Folder, color: 'text-blue-400 bg-blue-500/10 border-blue-500/20' },
   projects2: { label: 'Projects V2', icon: Folder, color: 'text-cyan-400 bg-cyan-500/10 border-cyan-500/20' },
   project2Files: { label: 'Project Files', icon: File, color: 'text-amber-400 bg-amber-500/10 border-amber-500/20' },
   project2Links: { label: 'Project Links', icon: ExternalLink, color: 'text-indigo-400 bg-indigo-500/10 border-indigo-500/20' },
@@ -62,7 +61,7 @@ export function Recovery() {
     setLoading(true);
     try {
       const resources = [
-        'tasks', 'projects', 'projects2', 'project2Files', 'project2Links',
+        'tasks', 'projects2', 'project2Files', 'project2Links',
         'notes', 'ideas', 'applications', 'learning', 'goals', 'calendar',
         'worksheets', 'whiteboards', 'whiteboards2'
       ];
@@ -865,8 +864,8 @@ function PreviewModal({
             </div>
           )}
 
-          {/* 3. PROJECTS / PROJECTS2 */}
-          {(item._type === 'projects' || item._type === 'projects2') && (
+          {/* 3. PROJECTS2 */}
+          {item._type === 'projects2' && (
             <div className="space-y-4">
               {item.description && (
                 <div>

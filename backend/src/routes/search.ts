@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import { db } from '../db';
 import { ilike, or, and, isNull } from 'drizzle-orm';
-import { tasks, projects, projects2, notes, ideas, applications, learningItems, goals, calendarEvents, worksheets } from '../db/schema';
+import { tasks, projects2, notes, ideas, applications, learningItems, goals, calendarEvents, worksheets } from '../db/schema';
 
 export const searchRouter = Router();
 
@@ -24,13 +24,7 @@ searchRouter.get('/', async (req, res) => {
     ).limit(5);
     foundTasks.forEach(t => results.push({ id: t.id, type: 'task', title: t.title, subtitle: t.status, date: t.dueDate }));
 
-    // 2. Projects
-    const foundProjects = await db.select().from(projects).where(
-      and(notDeleted(projects), or(ilike(projects.name, searchPattern), ilike(projects.description, searchPattern)))
-    ).limit(5);
-    foundProjects.forEach(p => results.push({ id: p.id, type: 'project', title: p.name, subtitle: p.status, date: p.targetDate }));
-
-    // 2b. Project2
+    // 2. Project2
     const foundProjects2 = await db.select().from(projects2).where(
       and(notDeleted(projects2), or(ilike(projects2.name, searchPattern), ilike(projects2.description, searchPattern)))
     ).limit(5);

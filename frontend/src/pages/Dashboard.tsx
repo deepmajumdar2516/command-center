@@ -1,12 +1,11 @@
-import React, { useEffect } from 'react';
-import { useTasks, useProjects, useProjects2, useGoals, useApplications, useActivity } from '../stores';
-import { CheckCircle2, Circle, Activity as ActivityIcon } from 'lucide-react';
+import { useEffect } from 'react';
+import { useTasks, useProjects2, useGoals, useApplications, useActivity } from '../stores';
+import { Circle, Activity as ActivityIcon } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { AnalyticsCharts } from '../components/AnalyticsCharts';
 
 export function Dashboard() {
   const { items: tasks, fetch: fetchTasks, update: updateTask } = useTasks();
-  const { items: projects, fetch: fetchProjects } = useProjects();
   const { items: projects2, fetch: fetchProjects2 } = useProjects2();
   const { items: goals, fetch: fetchGoals } = useGoals();
   const { items: applications, fetch: fetchApps } = useApplications();
@@ -15,7 +14,6 @@ export function Dashboard() {
 
   useEffect(() => {
     fetchTasks();
-    fetchProjects();
     fetchProjects2();
     fetchGoals();
     fetchApps();
@@ -38,15 +36,9 @@ export function Dashboard() {
     return s === 'ACTIVE' || s === 'PLANNING' || s === 'IN_PROGRESS';
   };
 
-  const activeRegularProjects = projects
-    .filter((p: any) => !p.deletedAt && isProjectActive(p.status))
-    .map((p: any) => ({ ...p, isProject2: false, targetPath: '/projects', badgeLabel: 'Projects' }));
-
-  const activeProjects2Items = projects2
+  const activeProjects = projects2
     .filter((p: any) => !p.deletedAt && isProjectActive(p.status))
     .map((p: any) => ({ ...p, isProject2: true, targetPath: '/projects2', badgeLabel: 'Project2' }));
-
-  const activeProjects = [...activeRegularProjects, ...activeProjects2Items];
 
   const activeApps = applications.filter((a: any) => a.status !== 'REJECTED' && a.status !== 'WITHDRAWN');
   const activeGoals = goals.filter((g: any) => g.status === 'ACTIVE');
@@ -68,7 +60,7 @@ export function Dashboard() {
       <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
         {[
           { label: 'Active Tasks', count: activeTasks.length, color: 'var(--accent)', path: '/tasks' },
-          { label: 'Active Projects', count: activeProjects.length, color: 'var(--info)', path: '/projects' },
+          { label: 'Active Projects', count: activeProjects.length, color: 'var(--info)', path: '/projects2' },
           { label: 'Active Applications', count: activeApps.length, color: 'var(--warning)', path: '/applications' },
           { label: 'Active Goals', count: activeGoals.length, color: 'var(--purple)', path: '/goals' },
         ].map(stat => (
@@ -115,10 +107,8 @@ export function Dashboard() {
             {/* Active Projects */}
             <div className="bg-[var(--surface)] border border-[var(--border)] rounded-lg p-4">
               <div className="flex justify-between items-center mb-4">
-                <h2 className="font-bold text-[var(--info)] cursor-pointer hover:underline" onClick={() => navigate('/projects')}>Active Projects</h2>
+                <h2 className="font-bold text-[var(--info)] cursor-pointer hover:underline" onClick={() => navigate('/projects2')}>Active Projects</h2>
                 <div className="flex items-center gap-2 text-xs">
-                  <button onClick={() => navigate('/projects')} className="text-[var(--text-muted)] hover:text-white transition-colors">Projects</button>
-                  <span className="text-[var(--border)]">/</span>
                   <button onClick={() => navigate('/projects2')} className="text-[var(--accent)] hover:underline font-mono">Project2</button>
                 </div>
               </div>

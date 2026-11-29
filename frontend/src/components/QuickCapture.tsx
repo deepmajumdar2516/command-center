@@ -1,11 +1,11 @@
 import React, { useEffect, useState } from 'react';
 import { BriefcaseBusiness } from 'lucide-react';
-import { useTasks, useNotes, useProjects, useIdeas, useWorking, type WorkingEntityType } from '../stores';
+import { useTasks, useNotes, useIdeas, useWorking, type WorkingEntityType } from '../stores';
 import { extractDateFromText } from '../utils/dateExtractor';
 
 export function QuickCapture() {
   const [isOpen, setIsOpen] = useState(false);
-  const [type, setType] = useState<'TASK' | 'NOTE' | 'PROJECT' | 'IDEA'>('TASK');
+  const [type, setType] = useState<'TASK' | 'NOTE' | 'IDEA'>('TASK');
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
   const [dueDate, setDueDate] = useState('');
@@ -13,7 +13,6 @@ export function QuickCapture() {
 
   const { add: addTask } = useTasks();
   const { add: addNote } = useNotes();
-  const { add: addProject } = useProjects();
   const { add: addIdea } = useIdeas();
   const { addWorking } = useWorking();
 
@@ -48,7 +47,6 @@ export function QuickCapture() {
       created = await addTask({ title, description, dueDate: finalDueDate });
     }
     if (type === 'NOTE') created = await addNote({ title, content: description });
-    if (type === 'PROJECT') created = await addProject({ name: title, description });
     if (type === 'IDEA') created = await addIdea({ title, problem: description });
 
     if (created?.id && addToWorking) {
@@ -70,7 +68,7 @@ export function QuickCapture() {
         <div className="p-4 border-b border-[var(--border)] flex justify-between items-center bg-[var(--surface-2)]">
           <h2 className="font-bold text-[var(--accent)] font-mono">Quick Capture</h2>
           <div className="flex gap-2">
-            {['TASK', 'NOTE', 'PROJECT', 'IDEA'].map((t) => (
+            {['TASK', 'NOTE', 'IDEA'].map((t) => (
               <button
                 key={t}
                 type="button"

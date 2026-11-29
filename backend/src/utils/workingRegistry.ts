@@ -6,7 +6,6 @@ import {
   ideas,
   learningItems,
   notes,
-  projects,
   projects2,
   tasks,
   whiteboards,
@@ -18,7 +17,6 @@ import { db } from '../db';
 import { and, eq } from 'drizzle-orm';
 
 export type WorkingEntityType =
-  | 'PROJECT'
   | 'PROJECT2'
   | 'TASK'
   | 'GOAL'
@@ -82,27 +80,6 @@ function normalizeTags(raw: unknown): string[] {
 }
 
 export const WORKING_ENTITY_CONFIG: Record<WorkingEntityType, WorkingEntityConfig> = {
-  PROJECT: {
-    entityType: 'PROJECT',
-    table: projects,
-    hasDeletedAt: true,
-    categoryGroup: 'PROJECTS',
-    sectionLabel: 'Projects',
-    routePath: '/projects',
-    resourceKey: 'projects',
-    supportsDelete: true,
-    extractMeta: (r) => ({
-      title: r.name || 'Untitled Project',
-      description: r.description || null,
-      status: r.status || null,
-      priority: r.priority || null,
-      tags: normalizeTags(r.tags).length > 0 ? normalizeTags(r.tags) : normalizeTags(r.techStack),
-      category: r.category || null,
-      progress: typeof r.progress === 'number' ? r.progress : null,
-      dueDate: r.targetDate || null,
-      updatedAt: r.updatedAt || r.createdAt || null,
-    }),
-  },
   PROJECT2: {
     entityType: 'PROJECT2',
     table: projects2,

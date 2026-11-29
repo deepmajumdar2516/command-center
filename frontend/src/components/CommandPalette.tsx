@@ -6,7 +6,6 @@ import { apiFetch } from '../services/api';
 const ICONS: Record<string, React.ReactNode> = {
   working: <BriefcaseBusiness size={16} />,
   task: <CheckSquare size={16} />,
-  project: <Folder size={16} />,
   project2: <Folder size={16} />,
   note: <FileText size={16} />,
   idea: <Lightbulb size={16} />,
@@ -19,7 +18,6 @@ const ICONS: Record<string, React.ReactNode> = {
 const PATHS: Record<string, string> = {
   working: '/working',
   task: '/tasks',
-  project: '/projects',
   project2: '/projects2',
   note: '/notes',
   idea: '/ideas',

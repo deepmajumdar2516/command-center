@@ -67,10 +67,6 @@ const SECTION_STYLE_MAP: Record<
   WorkingEntityType,
   { icon: React.ElementType; badgeClass: string }
 > = {
-  PROJECT: {
-    icon: Folder,
-    badgeClass: 'text-[var(--info)] bg-[var(--info)]/10 border-[var(--info)]/30',
-  },
   PROJECT2: {
     icon: Folder,
     badgeClass: 'text-cyan-400 bg-cyan-500/10 border-cyan-500/30',
@@ -412,10 +408,10 @@ export function Working() {
             <div className="flex flex-wrap justify-center gap-2">
               <button
                 type="button"
-                onClick={() => navigate('/projects')}
+                onClick={() => navigate('/projects2')}
                 className="px-3.5 py-2 rounded-lg bg-[var(--surface-2)] border border-[var(--border)] hover:border-[var(--accent)] text-xs font-semibold text-[var(--text-primary)] transition-colors"
               >
-                Browse Projects
+                Browse Project2
               </button>
               <button
                 type="button"

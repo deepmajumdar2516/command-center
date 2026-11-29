@@ -31,7 +31,6 @@ export function createCrudApi<T>(resource: string) {
 
 export const api = {
   tasks: createCrudApi('tasks'),
-  projects: createCrudApi('projects'),
   projects2: {
     ...createCrudApi('projects2'),
     getFiles: (id: string) => apiFetch(`/projects2/${id}/files`),

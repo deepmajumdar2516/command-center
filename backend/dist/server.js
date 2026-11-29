@@ -8,7 +8,6 @@ const cors_1 = __importDefault(require("cors"));
 const dotenv_1 = __importDefault(require("dotenv"));
 const db_1 = require("./db");
 const tasks_1 = __importDefault(require("./routes/tasks"));
-const projects_1 = __importDefault(require("./routes/projects"));
 const projects2_1 = require("./routes/projects2");
 const project2Files_1 = require("./routes/project2Files");
 const project2Links_1 = require("./routes/project2Links");
@@ -58,7 +57,6 @@ app.get('/api/health', async (req, res) => {
     }
 });
 app.use('/api/tasks', tasks_1.default);
-app.use('/api/projects', projects_1.default);
 app.use('/api/projects2', projects2_1.projects2Router);
 app.use('/api/project2Files', project2Files_1.project2FilesRouter);
 app.use('/api/project2Links', project2Links_1.project2LinksRouter);

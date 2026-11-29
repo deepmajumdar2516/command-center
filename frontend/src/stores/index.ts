@@ -3,7 +3,6 @@ import { api } from '../services/api';
 import { useToast } from '../components/Toaster';
 
 export type WorkingEntityType =
-  | 'PROJECT'
   | 'PROJECT2'
   | 'TASK'
   | 'GOAL'
@@ -212,7 +211,6 @@ export function createCrudStore<T extends { id: string }>(resource: keyof typeof
 }
 
 export const useTasks = createCrudStore('tasks');
-export const useProjects = createCrudStore('projects');
 export const useProjects2 = createCrudStore('projects2');
 export const useProject2Files = createCrudStore('project2Files');
 export const useProject2Links = createCrudStore('project2Links');
@@ -466,7 +464,6 @@ export const useSystem = create<{
 
 export const refreshAllStores = () => {
   useTasks.getState().fetch();
-  useProjects.getState().fetch();
   useProjects2.getState().fetch();
   useNotes.getState().fetch();
   useCalendar.getState().fetch();
@@ -484,7 +481,6 @@ export const refreshAllStores = () => {
 
 export const STORE_BY_RESOURCE: Record<string, any> = {
   tasks: useTasks,
-  projects: useProjects,
   projects2: useProjects2,
   notes: useNotes,
   calendar: useCalendar,
