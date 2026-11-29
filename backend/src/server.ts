@@ -85,7 +85,7 @@ app.use('/api/analytics', analyticsRouter);
 app.use('/api/backup', backupRouter);
 app.use('/api/working', workingRouter);
 
-async function ensureWorkingItemsSchema() {
+async function ensureSchemaUpdates() {
   try {
     await pool.query(`
       CREATE TABLE IF NOT EXISTS "working_items" (
@@ -99,13 +99,21 @@ async function ensureWorkingItemsSchema() {
         ON "working_items" ("user_id", "entity_type", "entity_id");
       CREATE INDEX IF NOT EXISTS "working_items_user_created_idx"
         ON "working_items" ("user_id", "created_at");
+
+      ALTER TABLE "projects2" ADD COLUMN IF NOT EXISTS "completion_date" timestamp;
+      ALTER TABLE "projects2" ADD COLUMN IF NOT EXISTS "tech_stack" json;
+      ALTER TABLE "projects2" ADD COLUMN IF NOT EXISTS "notes" text;
+      ALTER TABLE "projects2" ADD COLUMN IF NOT EXISTS "project_goals" text;
+      ALTER TABLE "projects2" ADD COLUMN IF NOT EXISTS "github_repo" text;
+      ALTER TABLE "projects2" ADD COLUMN IF NOT EXISTS "additional_notes" text;
+      ALTER TABLE "projects2" ADD COLUMN IF NOT EXISTS "source_idea_id" uuid;
     `);
   } catch (error) {
-    console.error('[Startup] Failed to ensure working_items schema:', error);
+    console.error('[Startup] Failed to ensure schema updates:', error);
   }
 }
 
-void ensureWorkingItemsSchema();
+void ensureSchemaUpdates();
 
 // Serve frontend in production
 const frontendPath = path.join(__dirname, '../../frontend/dist');
