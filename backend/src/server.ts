@@ -26,7 +26,7 @@ import { notificationsRouter } from './routes/notifications';
 import { analyticsRouter } from './routes/analytics';
 import { backupRouter } from './routes/backup';
 import workingRouter from './routes/working';
-import { noticesRouter, ensureDefaultNoticeCategories } from './routes/notices';
+import { noticesRouter } from './routes/notices';
 
 import path from 'path';
 import basicAuth from 'express-basic-auth';
@@ -149,7 +149,6 @@ async function ensureSchemaUpdates() {
       ALTER TABLE "projects2" ADD COLUMN IF NOT EXISTS "additional_notes" text;
       ALTER TABLE "projects2" ADD COLUMN IF NOT EXISTS "source_idea_id" uuid;
     `);
-    await ensureDefaultNoticeCategories();
   } catch (error) {
     console.error('[Startup] Failed to ensure schema updates:', error);
   }

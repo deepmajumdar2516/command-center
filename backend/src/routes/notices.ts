@@ -1,650 +1,41 @@
 import { Router } from 'express';
-import multer from 'multer';
-import path from 'path';
-import fs from 'fs';
-import crypto from 'crypto';
-import { and, asc, desc, eq, isNotNull, isNull, ne, sql } from 'drizzle-orm';
-import { db, pool } from '../db';
-import {
-  noticeCategories,
-  notices,
-  notifications,
-  type NoticeAttachmentRecord,
-} from '../db/schema';
+import { desc, eq, isNotNull, isNull } from 'drizzle-orm';
+import { db } from '../db';
+import { notices } from '../db/schema';
 import { removeWorkingReferencesForEntity } from '../utils/workingRegistry';
 
 export const noticesRouter = Router();
 
-export const DEFAULT_NOTICE_CATEGORIES = [
-  { name: 'Important', color: '#ff4466', sortOrder: 0 },
-  { name: 'Reminder', color: '#ffaa00', sortOrder: 1 },
-  { name: 'Announcement', color: '#4488ff', sortOrder: 2 },
-  { name: 'Personal', color: '#00d4aa', sortOrder: 3 },
-  { name: 'Reference', color: '#aa66ff', sortOrder: 4 },
-  { name: 'General', color: '#8888a0', sortOrder: 5 },
-];
-
-const VALID_PRIORITIES = new Set(['CRITICAL', 'HIGH', 'MEDIUM', 'LOW']);
-const VALID_CONTENT_FORMATS = new Set(['RICHTEXT', 'MARKDOWN']);
-const VALID_REMINDER_STATUSES = new Set(['NONE', 'PENDING', 'COMPLETED', 'DISMISSED']);
-
-const noticeUploadDir = path.join(__dirname, '../../uploads/notices');
-const storage = multer.diskStorage({
-  destination: (_req, _file, cb) => {
-    if (!fs.existsSync(noticeUploadDir)) {
-      fs.mkdirSync(noticeUploadDir, { recursive: true });
-    }
-    cb(null, noticeUploadDir);
-  },
-  filename: (_req, file, cb) => {
-    const safeName = file.originalname.replace(/[^a-zA-Z0-9._-]/g, '_');
-    cb(null, `${Date.now()}-${crypto.randomUUID().slice(0, 8)}-${safeName}`);
-  },
-});
-
-const upload = multer({
-  storage,
-  limits: { fileSize: 25 * 1024 * 1024 },
-});
-
-export async function ensureDefaultNoticeCategories() {
-  const existing = await db.select().from(noticeCategories).orderBy(asc(noticeCategories.sortOrder), asc(noticeCategories.createdAt));
-  if (existing.length > 0) {
-    return existing;
+function deriveTitle(content?: string | null, explicitTitle?: string | null): string {
+  if (typeof explicitTitle === 'string' && explicitTitle.trim()) {
+    return explicitTitle.trim().slice(0, 120);
   }
-
-  const inserted = await db
-    .insert(noticeCategories)
-    .values(
-      DEFAULT_NOTICE_CATEGORIES.map((cat) => ({
-        name: cat.name,
-        color: cat.color,
-        isDefault: true,
-        sortOrder: cat.sortOrder,
-      }))
-    )
-    .returning();
-
-  return inserted.sort((a, b) => a.sortOrder - b.sortOrder);
+  if (typeof content === 'string') {
+    const firstLine = content
+      .split(/\r?\n/)
+      .map((line) => line.trim())
+      .find(Boolean);
+    if (firstLine) {
+      return firstLine.length > 90 ? `${firstLine.slice(0, 87)}...` : firstLine;
+    }
+  }
+  return 'Quick Note';
 }
-
-function parseOptionalDate(value: unknown): Date | null {
-  if (value === null || value === undefined || value === '') return null;
-  if (value instanceof Date) {
-    return Number.isNaN(value.getTime()) ? null : value;
-  }
-  if (typeof value === 'string') {
-    const parsed = new Date(value);
-    return Number.isNaN(parsed.getTime()) ? null : parsed;
-  }
-  return null;
-}
-
-function normalizeTags(raw: unknown): string[] {
-  if (!Array.isArray(raw)) return [];
-  const seen = new Set<string>();
-  const result: string[] = [];
-  for (const item of raw) {
-    if (typeof item !== 'string') continue;
-    const trimmed = item.trim();
-    if (!trimmed) continue;
-    const key = trimmed.toLowerCase();
-    if (seen.has(key)) continue;
-    seen.add(key);
-    result.push(trimmed);
-  }
-  return result;
-}
-
-function normalizeAttachments(raw: unknown): NoticeAttachmentRecord[] {
-  if (!Array.isArray(raw)) return [];
-  const result: NoticeAttachmentRecord[] = [];
-  for (const entry of raw) {
-    if (!entry || typeof entry !== 'object') continue;
-    const url = typeof (entry as any).url === 'string' ? (entry as any).url.trim() : '';
-    const name = typeof (entry as any).name === 'string' ? (entry as any).name.trim() : '';
-    if (!url || !name) continue;
-    result.push({
-      id: typeof (entry as any).id === 'string' && (entry as any).id ? (entry as any).id : crypto.randomUUID(),
-      kind: (entry as any).kind === 'url' ? 'url' : 'file',
-      name,
-      url,
-      mimeType: typeof (entry as any).mimeType === 'string' ? (entry as any).mimeType : undefined,
-      size: typeof (entry as any).size === 'number' ? (entry as any).size : undefined,
-      createdAt: typeof (entry as any).createdAt === 'string' ? (entry as any).createdAt : new Date().toISOString(),
-    });
-  }
-  return result;
-}
-
-function cleanupUnreferencedUploadedFiles(removedAttachments: NoticeAttachmentRecord[], remainingNotices: { attachments: NoticeAttachmentRecord[] | null }[]) {
-  const stillReferenced = new Set<string>();
-  for (const row of remainingNotices) {
-    const list = Array.isArray(row.attachments) ? row.attachments : [];
-    for (const att of list) {
-      if (att.kind === 'file' && att.url) stillReferenced.add(att.url);
-    }
-  }
-
-  for (const att of removedAttachments) {
-    if (att.kind !== 'file' || !att.url || !att.url.startsWith('/uploads/notices/')) continue;
-    if (stillReferenced.has(att.url)) continue;
-    const relPath = att.url.replace(/^\/+/, '');
-    const fullPath = path.join(__dirname, '../..', relPath);
-    if (fullPath.startsWith(noticeUploadDir) && fs.existsSync(fullPath)) {
-      try {
-        fs.unlinkSync(fullPath);
-      } catch (err) {
-        console.error('[Noticeboard] Failed to remove uploaded file:', err);
-      }
-    }
-  }
-}
-
-async function resolveCategoryMeta(categoryId?: string | null, categoryName?: string | null) {
-  const cats = await ensureDefaultNoticeCategories();
-  if (categoryId) {
-    const byId = cats.find((c) => c.id === categoryId);
-    if (byId) return { categoryId: byId.id, category: byId.name };
-  }
-  if (categoryName && categoryName.trim()) {
-    const normalized = categoryName.trim().toLowerCase();
-    const byName = cats.find((c) => c.name.toLowerCase() === normalized);
-    if (byName) return { categoryId: byName.id, category: byName.name };
-    return { categoryId: null, category: categoryName.trim() };
-  }
-  const general = cats.find((c) => c.name.toLowerCase() === 'general') || cats[0];
-  return { categoryId: general?.id ?? null, category: general?.name ?? 'General' };
-}
-
-async function getNextOrderValues() {
-  const [agg] = await db
-    .select({
-      minPin: sql<number>`COALESCE(MIN(${notices.pinOrder}), 0)`,
-      minSort: sql<number>`COALESCE(MIN(${notices.sortOrder}), 0)`,
-    })
-    .from(notices);
-  return {
-    nextPinOrder: Number(agg?.minPin ?? 0) - 1,
-    nextSortOrder: Number(agg?.minSort ?? 0) - 1,
-  };
-}
-
-// =========================================================================
-// CATEGORIES CRUD
-// =========================================================================
-
-noticesRouter.get('/categories', async (_req, res) => {
-  try {
-    const cats = await ensureDefaultNoticeCategories();
-    res.json(cats);
-  } catch (error: any) {
-    res.status(500).json({ error: error.message });
-  }
-});
-
-noticesRouter.post('/categories', async (req, res) => {
-  try {
-    const rawName = typeof req.body?.name === 'string' ? req.body.name.trim() : '';
-    const color = typeof req.body?.color === 'string' && req.body.color.trim() ? req.body.color.trim() : '#00d4aa';
-    if (!rawName) {
-      return res.status(400).json({ error: 'Category name is required' });
-    }
-
-    const cats = await ensureDefaultNoticeCategories();
-    if (cats.some((c) => c.name.toLowerCase() === rawName.toLowerCase())) {
-      return res.status(409).json({ error: `Category "${rawName}" already exists` });
-    }
-
-    const maxOrder = cats.reduce((m, c) => Math.max(m, c.sortOrder), 0);
-    const [created] = await db
-      .insert(noticeCategories)
-      .values({
-        name: rawName,
-        color,
-        isDefault: false,
-        sortOrder: maxOrder + 1,
-      })
-      .returning();
-
-    res.status(201).json(created);
-  } catch (error: any) {
-    res.status(500).json({ error: error.message });
-  }
-});
-
-noticesRouter.put('/categories/:id', async (req, res) => {
-  try {
-    const [existing] = await db.select().from(noticeCategories).where(eq(noticeCategories.id, req.params.id));
-    if (!existing) {
-      return res.status(404).json({ error: 'Category not found' });
-    }
-
-    const rawName = typeof req.body?.name === 'string' ? req.body.name.trim() : existing.name;
-    const color = typeof req.body?.color === 'string' && req.body.color.trim() ? req.body.color.trim() : existing.color;
-    if (!rawName) {
-      return res.status(400).json({ error: 'Category name cannot be empty' });
-    }
-
-    const duplicate = await db
-      .select()
-      .from(noticeCategories)
-      .where(and(ne(noticeCategories.id, req.params.id), sql`LOWER(${noticeCategories.name}) = ${rawName.toLowerCase()}`));
-    if (duplicate.length > 0) {
-      return res.status(409).json({ error: `Category "${rawName}" already exists` });
-    }
-
-    const updated = await db.transaction(async (tx) => {
-      const [cat] = await tx
-        .update(noticeCategories)
-        .set({ name: rawName, color, updatedAt: new Date() })
-        .where(eq(noticeCategories.id, req.params.id))
-        .returning();
-
-      if (rawName !== existing.name) {
-        await tx
-          .update(notices)
-          .set({ category: rawName, categoryId: cat.id })
-          .where(eq(notices.categoryId, cat.id));
-
-        await tx
-          .update(notices)
-          .set({ category: rawName, categoryId: cat.id })
-          .where(and(isNull(notices.categoryId), eq(notices.category, existing.name)));
-      }
-      return cat;
-    });
-
-    res.json(updated);
-  } catch (error: any) {
-    res.status(500).json({ error: error.message });
-  }
-});
-
-noticesRouter.delete('/categories/:id', async (req, res) => {
-  try {
-    const [existing] = await db.select().from(noticeCategories).where(eq(noticeCategories.id, req.params.id));
-    if (!existing) {
-      return res.status(404).json({ error: 'Category not found' });
-    }
-    if (existing.isDefault) {
-      return res.status(400).json({ error: 'Default categories cannot be deleted' });
-    }
-
-    await db.transaction(async (tx) => {
-      const [generalCat] = await tx
-        .select()
-        .from(noticeCategories)
-        .where(sql`LOWER(${noticeCategories.name}) = 'general'`)
-        .limit(1);
-
-      await tx
-        .update(notices)
-        .set({
-          categoryId: generalCat?.id ?? null,
-          category: generalCat?.name ?? 'General',
-        })
-        .where(eq(notices.categoryId, existing.id));
-
-      await tx.delete(noticeCategories).where(eq(noticeCategories.id, existing.id));
-    });
-
-    res.json({ success: true });
-  } catch (error: any) {
-    res.status(500).json({ error: error.message });
-  }
-});
-
-// =========================================================================
-// FILE UPLOAD FOR ATTACHMENTS
-// =========================================================================
-
-noticesRouter.post('/upload', upload.single('file'), async (req, res) => {
-  try {
-    if (!req.file) {
-      return res.status(400).json({ error: 'No file uploaded' });
-    }
-    const attachment: NoticeAttachmentRecord = {
-      id: crypto.randomUUID(),
-      kind: 'file',
-      name: req.file.originalname,
-      url: `/uploads/notices/${req.file.filename}`,
-      mimeType: req.file.mimetype,
-      size: req.file.size,
-      createdAt: new Date().toISOString(),
-    };
-    res.status(201).json(attachment);
-  } catch (error: any) {
-    res.status(500).json({ error: error.message });
-  }
-});
-
-// =========================================================================
-// REMINDER NOTIFICATION CHECKER & ACTIONS (DUPLICATE-SAFE)
-// =========================================================================
-
-noticesRouter.post('/reminders/check', async (_req, res) => {
-  try {
-    // Atomically mark reminder_notified_at so concurrent clients never duplicate notifications
-    const dueResult = await pool.query(`
-      UPDATE "notices"
-      SET "reminder_notified_at" = NOW()
-      WHERE "deleted_at" IS NULL
-        AND "archived" = false
-        AND "reminder_at" IS NOT NULL
-        AND "reminder_at" <= NOW()
-        AND "reminder_status" = 'PENDING'
-        AND "reminder_notified_at" IS NULL
-      RETURNING *
-    `);
-
-    const triggeredRows = dueResult.rows || [];
-    const createdNotifications: any[] = [];
-
-    for (const row of triggeredRows) {
-      const existingUnread = await db
-        .select()
-        .from(notifications)
-        .where(
-          and(
-            eq(notifications.type, 'NOTICE_REMINDER'),
-            eq(notifications.entityType, 'notice'),
-            eq(notifications.entityId, row.id),
-            eq(notifications.read, false)
-          )
-        )
-        .limit(1);
-
-      if (existingUnread.length === 0) {
-        const [notif] = await db
-          .insert(notifications)
-          .values({
-            title: `Notice Reminder: ${row.title}`,
-            message: row.description
-              ? String(row.description).slice(0, 140)
-              : `Reminder due for notice in ${row.category || 'General'}`,
-            type: 'NOTICE_REMINDER',
-            entityId: row.id,
-            entityType: 'notice',
-            read: false,
-          })
-          .returning();
-        createdNotifications.push(notif);
-      }
-    }
-
-    res.json({
-      triggeredCount: triggeredRows.length,
-      triggeredNoticeIds: triggeredRows.map((r: any) => r.id),
-      notifications: createdNotifications,
-    });
-  } catch (error: any) {
-    console.error('[Noticeboard] Reminder check error:', error);
-    res.status(500).json({ error: error.message });
-  }
-});
-
-noticesRouter.post('/:id/reminder', async (req, res) => {
-  try {
-    const action = typeof req.body?.action === 'string' ? req.body.action.toUpperCase() : '';
-    if (!['COMPLETE', 'DISMISS', 'RESET'].includes(action)) {
-      return res.status(400).json({ error: 'Invalid reminder action' });
-    }
-
-    const [existing] = await db.select().from(notices).where(eq(notices.id, req.params.id));
-    if (!existing) {
-      return res.status(404).json({ error: 'Notice not found' });
-    }
-
-    const nextStatus =
-      action === 'COMPLETE' ? 'COMPLETED' : action === 'DISMISS' ? 'DISMISSED' : existing.reminderAt ? 'PENDING' : 'NONE';
-
-    const [updated] = await db
-      .update(notices)
-      .set({
-        reminderStatus: nextStatus,
-        reminderNotifiedAt: action === 'RESET' ? null : existing.reminderNotifiedAt ?? new Date(),
-        updatedAt: new Date(),
-      })
-      .where(eq(notices.id, req.params.id))
-      .returning();
-
-    if (action === 'COMPLETE' || action === 'DISMISS') {
-      await db
-        .update(notifications)
-        .set({ read: true })
-        .where(
-          and(
-            eq(notifications.type, 'NOTICE_REMINDER'),
-            eq(notifications.entityType, 'notice'),
-            eq(notifications.entityId, req.params.id)
-          )
-        );
-    }
-
-    res.json(updated);
-  } catch (error: any) {
-    res.status(500).json({ error: error.message });
-  }
-});
-
-// =========================================================================
-// REORDER, IMPORT, VIEW TRACKING, DUPLICATE, EMPTY TRASH
-// =========================================================================
-
-noticesRouter.post('/reorder', async (req, res) => {
-  try {
-    const pinnedIds: string[] = Array.isArray(req.body?.pinnedIds) ? req.body.pinnedIds : [];
-    const noticeIds: string[] = Array.isArray(req.body?.noticeIds) ? req.body.noticeIds : [];
-
-    await db.transaction(async (tx) => {
-      for (let i = 0; i < pinnedIds.length; i++) {
-        await tx
-          .update(notices)
-          .set({ pinOrder: i })
-          .where(eq(notices.id, pinnedIds[i]));
-      }
-      for (let i = 0; i < noticeIds.length; i++) {
-        await tx
-          .update(notices)
-          .set({ sortOrder: i })
-          .where(eq(notices.id, noticeIds[i]));
-      }
-    });
-
-    res.json({ success: true });
-  } catch (error: any) {
-    res.status(500).json({ error: error.message });
-  }
-});
-
-noticesRouter.post('/import', async (req, res) => {
-  try {
-    const rawItems = Array.isArray(req.body)
-      ? req.body
-      : Array.isArray(req.body?.notices)
-      ? req.body.notices
-      : [];
-
-    if (!Array.isArray(rawItems) || rawItems.length === 0) {
-      return res.status(400).json({ error: 'No valid notices found in JSON payload' });
-    }
-
-    const cats = await ensureDefaultNoticeCategories();
-    const { nextPinOrder, nextSortOrder } = await getNextOrderValues();
-    let pinCursor = nextPinOrder;
-    let sortCursor = nextSortOrder;
-
-    const imported: any[] = [];
-    await db.transaction(async (tx) => {
-      for (const item of rawItems) {
-        if (!item || typeof item !== 'object') continue;
-        const title = typeof item.title === 'string' && item.title.trim() ? item.title.trim() : 'Imported Notice';
-        const rawCat = typeof item.category === 'string' && item.category.trim() ? item.category.trim() : 'General';
-        let catRow = cats.find((c) => c.name.toLowerCase() === rawCat.toLowerCase());
-        if (!catRow) {
-          const [newCat] = await tx
-            .insert(noticeCategories)
-            .values({
-              name: rawCat,
-              color: typeof item.categoryColor === 'string' ? item.categoryColor : '#00d4aa',
-              isDefault: false,
-              sortOrder: cats.length + 1,
-            })
-            .returning();
-          catRow = newCat;
-          cats.push(newCat);
-        }
-
-        const priority = VALID_PRIORITIES.has(String(item.priority || '').toUpperCase())
-          ? String(item.priority).toUpperCase()
-          : 'MEDIUM';
-        const contentFormat = VALID_CONTENT_FORMATS.has(String(item.contentFormat || '').toUpperCase())
-          ? String(item.contentFormat).toUpperCase()
-          : 'RICHTEXT';
-        const reminderAt = parseOptionalDate(item.reminderAt);
-        const expiresAt = parseOptionalDate(item.expiresAt);
-        const pinned = Boolean(item.pinned);
-
-        const [created] = await tx
-          .insert(notices)
-          .values({
-            title,
-            description: typeof item.description === 'string' ? item.description : null,
-            content: typeof item.content === 'string' ? item.content : '',
-            contentFormat,
-            categoryId: catRow.id,
-            category: catRow.name,
-            priority,
-            important: Boolean(item.important),
-            color: typeof item.color === 'string' && item.color.trim() ? item.color.trim() : 'default',
-            tags: normalizeTags(item.tags),
-            attachments: normalizeAttachments(item.attachments),
-            pinned,
-            pinOrder: pinned ? pinCursor-- : 0,
-            sortOrder: sortCursor--,
-            reminderAt,
-            reminderStatus: reminderAt ? 'PENDING' : 'NONE',
-            reminderNotifiedAt: null,
-            expiresAt,
-            archived: Boolean(item.archived),
-          })
-          .returning();
-
-        imported.push(created);
-      }
-    });
-
-    res.status(201).json({ importedCount: imported.length, items: imported });
-  } catch (error: any) {
-    res.status(500).json({ error: error.message });
-  }
-});
-
-noticesRouter.delete('/trash/empty', async (_req, res) => {
-  try {
-    const trashed = await db.select().from(notices).where(isNotNull(notices.deletedAt));
-    if (trashed.length === 0) {
-      return res.json({ deletedCount: 0 });
-    }
-
-    const removedAttachments = trashed.flatMap((n) => (Array.isArray(n.attachments) ? n.attachments : []));
-    await db.transaction(async (tx) => {
-      await tx.delete(notices).where(isNotNull(notices.deletedAt));
-    });
-
-    for (const n of trashed) {
-      await removeWorkingReferencesForEntity('NOTICE', n.id);
-    }
-
-    const remaining = await db.select({ attachments: notices.attachments }).from(notices);
-    cleanupUnreferencedUploadedFiles(removedAttachments, remaining);
-
-    res.json({ deletedCount: trashed.length });
-  } catch (error: any) {
-    res.status(500).json({ error: error.message });
-  }
-});
-
-noticesRouter.post('/:id/view', async (req, res) => {
-  try {
-    const [updated] = await db
-      .update(notices)
-      .set({ lastViewedAt: new Date() })
-      .where(eq(notices.id, req.params.id))
-      .returning();
-    if (!updated) return res.status(404).json({ error: 'Notice not found' });
-    res.json(updated);
-  } catch (error: any) {
-    res.status(500).json({ error: error.message });
-  }
-});
-
-noticesRouter.post('/:id/duplicate', async (req, res) => {
-  try {
-    const [source] = await db.select().from(notices).where(eq(notices.id, req.params.id));
-    if (!source) return res.status(404).json({ error: 'Notice not found' });
-
-    const { nextSortOrder } = await getNextOrderValues();
-    const [copy] = await db
-      .insert(notices)
-      .values({
-        title: `${source.title} (Copy)`,
-        description: source.description,
-        content: source.content,
-        contentFormat: source.contentFormat,
-        categoryId: source.categoryId,
-        category: source.category,
-        priority: source.priority,
-        important: source.important,
-        color: source.color,
-        tags: source.tags || [],
-        attachments: source.attachments || [],
-        pinned: false,
-        pinOrder: 0,
-        sortOrder: nextSortOrder,
-        reminderAt: source.reminderAt,
-        reminderStatus: source.reminderAt ? 'PENDING' : 'NONE',
-        reminderNotifiedAt: null,
-        expiresAt: source.expiresAt,
-        archived: false,
-        lastViewedAt: null,
-      })
-      .returning();
-
-    res.status(201).json(copy);
-  } catch (error: any) {
-    res.status(500).json({ error: error.message });
-  }
-});
-
-// =========================================================================
-// STANDARD NOTICE CRUD & SOFT DELETE
-// =========================================================================
 
 noticesRouter.get('/', async (req, res) => {
   try {
-    await ensureDefaultNoticeCategories();
-
-    let records;
-    if (req.query.deleted === 'true') {
-      records = await db
-        .select()
-        .from(notices)
-        .where(isNotNull(notices.deletedAt))
-        .orderBy(desc(notices.deletedAt));
-    } else if (req.query.includeDeleted === 'true') {
-      records = await db
-        .select()
-        .from(notices)
-        .orderBy(desc(notices.pinned), asc(notices.pinOrder), asc(notices.sortOrder), desc(notices.createdAt));
-    } else {
-      records = await db
-        .select()
-        .from(notices)
-        .where(isNull(notices.deletedAt))
-        .orderBy(desc(notices.pinned), asc(notices.pinOrder), asc(notices.sortOrder), desc(notices.createdAt));
-    }
+    const records =
+      req.query.deleted === 'true'
+        ? await db
+            .select()
+            .from(notices)
+            .where(isNotNull(notices.deletedAt))
+            .orderBy(desc(notices.deletedAt))
+        : await db
+            .select()
+            .from(notices)
+            .where(isNull(notices.deletedAt))
+            .orderBy(desc(notices.pinned), desc(notices.createdAt));
 
     res.json(records);
   } catch (error: any) {
@@ -664,59 +55,27 @@ noticesRouter.get('/:id', async (req, res) => {
 
 noticesRouter.post('/', async (req, res) => {
   try {
-    const title = typeof req.body?.title === 'string' ? req.body.title.trim() : '';
-    if (!title) {
-      return res.status(400).json({ error: 'Notice title is required' });
+    const rawContent = typeof req.body?.content === 'string' ? req.body.content.trim() : '';
+    const rawTitle = typeof req.body?.title === 'string' ? req.body.title.trim() : '';
+
+    if (!rawContent && !rawTitle) {
+      return res.status(400).json({ error: 'Please write something before saving' });
     }
 
-    const catMeta = await resolveCategoryMeta(req.body?.categoryId, req.body?.category);
-    const { nextPinOrder, nextSortOrder } = await getNextOrderValues();
-
-    const priorityRaw = String(req.body?.priority || 'MEDIUM').toUpperCase();
-    const priority = VALID_PRIORITIES.has(priorityRaw) ? priorityRaw : 'MEDIUM';
-
-    const formatRaw = String(req.body?.contentFormat || 'RICHTEXT').toUpperCase();
-    const contentFormat = VALID_CONTENT_FORMATS.has(formatRaw) ? formatRaw : 'RICHTEXT';
-
-    const reminderAt = parseOptionalDate(req.body?.reminderAt);
-    const requestedRemStatus = String(req.body?.reminderStatus || '').toUpperCase();
-    const reminderStatus = reminderAt
-      ? VALID_REMINDER_STATUSES.has(requestedRemStatus) && requestedRemStatus !== 'NONE'
-        ? requestedRemStatus
-        : 'PENDING'
-      : 'NONE';
-
-    const expiresAt = parseOptionalDate(req.body?.expiresAt);
-    const pinned = Boolean(req.body?.pinned);
+    const content = rawContent || rawTitle;
+    const title = deriveTitle(content, rawTitle);
 
     const [created] = await db
       .insert(notices)
       .values({
         title,
-        description: typeof req.body?.description === 'string' ? req.body.description : null,
-        content: typeof req.body?.content === 'string' ? req.body.content : '',
-        contentFormat,
-        categoryId: catMeta.categoryId,
-        category: catMeta.category,
-        priority,
-        important: Boolean(req.body?.important),
-        color: typeof req.body?.color === 'string' && req.body.color.trim() ? req.body.color.trim() : 'default',
-        tags: normalizeTags(req.body?.tags),
-        attachments: normalizeAttachments(req.body?.attachments),
-        pinned,
-        pinOrder: typeof req.body?.pinOrder === 'number' ? req.body.pinOrder : pinned ? nextPinOrder : 0,
-        sortOrder: typeof req.body?.sortOrder === 'number' ? req.body.sortOrder : nextSortOrder,
-        reminderAt,
-        reminderStatus,
-        reminderNotifiedAt: null,
-        expiresAt,
-        archived: Boolean(req.body?.archived),
+        content,
+        pinned: Boolean(req.body?.pinned),
       })
       .returning();
 
     res.status(201).json(created);
   } catch (error: any) {
-    console.error('[Noticeboard] POST error:', error);
     res.status(500).json({ error: error.message });
   }
 });
@@ -729,95 +88,33 @@ noticesRouter.put('/:id', async (req, res) => {
     const body = req.body || {};
     const updates: Record<string, any> = { updatedAt: new Date() };
 
-    if (body.title !== undefined) {
-      const nextTitle = typeof body.title === 'string' ? body.title.trim() : '';
-      if (!nextTitle) return res.status(400).json({ error: 'Notice title cannot be empty' });
-      updates.title = nextTitle;
-    }
-
-    if (body.description !== undefined) {
-      updates.description = typeof body.description === 'string' ? body.description : null;
-    }
-
     if (body.content !== undefined) {
-      updates.content = typeof body.content === 'string' ? body.content : '';
+      const nextContent = typeof body.content === 'string' ? body.content.trim() : '';
+      if (!nextContent && !(typeof body.title === 'string' && body.title.trim())) {
+        return res.status(400).json({ error: 'Note text cannot be empty' });
+      }
+      updates.content = nextContent;
+      if (body.title === undefined) {
+        updates.title = deriveTitle(nextContent);
+      }
     }
 
-    if (body.contentFormat !== undefined) {
-      const fmt = String(body.contentFormat).toUpperCase();
-      if (VALID_CONTENT_FORMATS.has(fmt)) updates.contentFormat = fmt;
+    if (body.title !== undefined) {
+      updates.title = deriveTitle(updates.content ?? existing.content, body.title);
     }
-
-    if (body.categoryId !== undefined || body.category !== undefined) {
-      const catMeta = await resolveCategoryMeta(body.categoryId ?? null, body.category ?? null);
-      updates.categoryId = catMeta.categoryId;
-      updates.category = catMeta.category;
-    }
-
-    if (body.priority !== undefined) {
-      const p = String(body.priority).toUpperCase();
-      if (VALID_PRIORITIES.has(p)) updates.priority = p;
-    }
-
-    if (body.important !== undefined) updates.important = Boolean(body.important);
-    if (body.color !== undefined) {
-      updates.color = typeof body.color === 'string' && body.color.trim() ? body.color.trim() : 'default';
-    }
-    if (body.tags !== undefined) updates.tags = normalizeTags(body.tags);
-    if (body.attachments !== undefined) updates.attachments = normalizeAttachments(body.attachments);
 
     if (body.pinned !== undefined) {
-      const nextPinned = Boolean(body.pinned);
-      updates.pinned = nextPinned;
-      if (nextPinned && !existing.pinned) {
-        const { nextPinOrder } = await getNextOrderValues();
-        updates.pinOrder = nextPinOrder;
-      }
-    }
-    if (typeof body.pinOrder === 'number') updates.pinOrder = body.pinOrder;
-    if (typeof body.sortOrder === 'number') updates.sortOrder = body.sortOrder;
-
-    if (body.archived !== undefined) {
-      updates.archived = Boolean(body.archived);
-      if (updates.archived) updates.pinned = false;
-    }
-
-    if (body.expiresAt !== undefined) {
-      updates.expiresAt = parseOptionalDate(body.expiresAt);
-    }
-
-    if (body.reminderAt !== undefined) {
-      const nextReminderAt = parseOptionalDate(body.reminderAt);
-      const prevTime = existing.reminderAt ? new Date(existing.reminderAt).getTime() : null;
-      const nextTime = nextReminderAt ? nextReminderAt.getTime() : null;
-      updates.reminderAt = nextReminderAt;
-      if (nextTime === null) {
-        updates.reminderStatus = 'NONE';
-        updates.reminderNotifiedAt = null;
-      } else if (prevTime !== nextTime) {
-        // Rescheduled reminder -> reset notification lock cleanly
-        updates.reminderStatus =
-          VALID_REMINDER_STATUSES.has(String(body.reminderStatus || '').toUpperCase()) &&
-          String(body.reminderStatus).toUpperCase() !== 'NONE'
-            ? String(body.reminderStatus).toUpperCase()
-            : 'PENDING';
-        updates.reminderNotifiedAt = null;
-      }
-    }
-
-    if (body.reminderStatus !== undefined && body.reminderAt === undefined) {
-      const rs = String(body.reminderStatus).toUpperCase();
-      if (VALID_REMINDER_STATUSES.has(rs)) {
-        updates.reminderStatus = rs;
-        if (rs === 'PENDING') {
-          updates.reminderNotifiedAt = null;
-        }
-      }
+      updates.pinned = Boolean(body.pinned);
     }
 
     if (body.deletedAt !== undefined) {
-      updates.deletedAt = parseOptionalDate(body.deletedAt);
-      if (updates.deletedAt) updates.pinned = false;
+      updates.deletedAt =
+        body.deletedAt === null || body.deletedAt === ''
+          ? null
+          : new Date(body.deletedAt);
+      if (updates.deletedAt) {
+        updates.pinned = false;
+      }
     }
 
     const [updated] = await db
@@ -838,16 +135,10 @@ noticesRouter.put('/:id', async (req, res) => {
 
 noticesRouter.delete('/:id', async (req, res) => {
   try {
-    const [existing] = await db.select().from(notices).where(eq(notices.id, req.params.id));
-    if (!existing) return res.status(404).json({ error: 'Notice not found' });
-
     let record;
     if (req.query.permanent === 'true') {
       const [deleted] = await db.delete(notices).where(eq(notices.id, req.params.id)).returning();
       record = deleted;
-      const removedAtts = Array.isArray(existing.attachments) ? existing.attachments : [];
-      const remaining = await db.select({ attachments: notices.attachments }).from(notices);
-      cleanupUnreferencedUploadedFiles(removedAtts, remaining);
     } else {
       const [softDeleted] = await db
         .update(notices)
@@ -857,6 +148,7 @@ noticesRouter.delete('/:id', async (req, res) => {
       record = softDeleted;
     }
 
+    if (!record) return res.status(404).json({ error: 'Notice not found' });
     await removeWorkingReferencesForEntity('NOTICE', req.params.id);
     res.json({ success: true, record });
   } catch (error: any) {

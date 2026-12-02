@@ -142,7 +142,6 @@ async function ensureSchemaUpdates() {
       ALTER TABLE "projects2" ADD COLUMN IF NOT EXISTS "additional_notes" text;
       ALTER TABLE "projects2" ADD COLUMN IF NOT EXISTS "source_idea_id" uuid;
     `);
-        await (0, notices_1.ensureDefaultNoticeCategories)();
     }
     catch (error) {
         console.error('[Startup] Failed to ensure schema updates:', error);
