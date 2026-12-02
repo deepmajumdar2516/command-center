@@ -1,11 +1,13 @@
 import { useEffect, useState } from 'react';
-import { useSystem, useSettings, useWorking, refreshAllStores } from './stores';
-import { HashRouter, Routes, Route, Link, useLocation } from 'react-router-dom';
+import { useSystem, useSettings, useWorking, useNotifications, refreshAllStores } from './stores';
+import { api } from './services/api';
+import { HashRouter, Routes, Route, Link, useLocation, useNavigate } from 'react-router-dom';
 import { 
   Terminal, CheckSquare, Folder, FileText, Calendar as CalIcon, 
-  Lightbulb, Briefcase, BriefcaseBusiness, BookOpen, Table, Target, Activity as ActivityIcon, Settings as SettingsIcon, LayoutDashboard, Monitor, Trash2, Menu
+  Lightbulb, Briefcase, BriefcaseBusiness, BookOpen, Table, Target, Activity as ActivityIcon, Settings as SettingsIcon, LayoutDashboard, Monitor, Trash2, Menu, StickyNote
 } from 'lucide-react';
 import { Dashboard } from './pages/Dashboard';
+import { Noticeboard } from './pages/Noticeboard';
 import { Working } from './pages/Working';
 import { Whiteboard } from './pages/Whiteboard';
 import { Whiteboard2 } from './pages/Whiteboard2';
@@ -29,6 +31,7 @@ import { NotificationCenter } from './components/NotificationCenter';
 
 const navItems = [
   { path: '/', label: 'Dashboard', icon: LayoutDashboard },
+  { path: '/noticeboard', label: 'Noticeboard', icon: StickyNote },
   { path: '/working', label: 'Working', icon: BriefcaseBusiness },
   { path: '/tasks', label: 'Tasks', icon: CheckSquare },
   { path: '/projects2', label: 'Project2', icon: Folder },
@@ -80,7 +83,9 @@ function Layout({ children }: { children: React.ReactNode }) {
   const { settings, fetch: fetchSettings } = useSettings();
   const workingCount = useWorking((s) => s.stats.total);
   const fetchWorkingIds = useWorking((s) => s.fetchIds);
+  const fetchNotifications = useNotifications((s) => s.fetch);
   const location = useLocation();
+  const navigate = useNavigate();
 
   useEffect(() => {
     fetchSettings();
@@ -91,7 +96,47 @@ function Layout({ children }: { children: React.ReactNode }) {
     if (settings?.accentColor) {
       document.documentElement.style.setProperty('--accent', settings.accentColor);
     }
+    const mode = settings?.theme || 'dark';
+    const resolvedTheme =
+      mode === 'system'
+        ? window.matchMedia?.('(prefers-color-scheme: light)')?.matches
+          ? 'light'
+          : 'dark'
+        : mode === 'light'
+        ? 'light'
+        : 'dark';
+    document.documentElement.dataset.theme = resolvedTheme;
   }, [settings]);
+
+  useEffect(() => {
+    const checkNoticeReminders = async () => {
+      try {
+        const res: any = await api.notices.checkReminders();
+        if (res?.triggeredCount > 0) {
+          await fetchNotifications();
+          const firstNotif = res?.notifications?.[0];
+          useToast.getState().addToast(
+            firstNotif?.title || `${res.triggeredCount} notice reminder(s) due`,
+            'info',
+            firstNotif?.entityId
+              ? {
+                  label: 'OPEN',
+                  onClick: () =>
+                    navigate(`/noticeboard?item=${encodeURIComponent(firstNotif.entityId)}&mode=view`),
+                }
+              : undefined,
+            `notice-reminder-${firstNotif?.entityId || 'batch'}`
+          );
+        }
+      } catch {
+        // Ignore transient offline reminder polling failures
+      }
+    };
+
+    void checkNoticeReminders();
+    const timer = setInterval(checkNoticeReminders, 30000);
+    return () => clearInterval(timer);
+  }, [fetchNotifications, navigate]);
 
   useEffect(() => {
     let wasOffline = false;
@@ -193,6 +238,7 @@ export default function App() {
       <Layout>
         <Routes>
           <Route path="/" element={<Dashboard />} />
+          <Route path="/noticeboard" element={<Noticeboard />} />
           <Route path="/working" element={<Working />} />
           <Route path="/tasks" element={<Tasks />} />
           <Route path="/projects2" element={<Projects2 />} />

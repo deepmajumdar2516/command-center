@@ -27,6 +27,7 @@ const notifications_1 = require("./routes/notifications");
 const analytics_1 = require("./routes/analytics");
 const backup_1 = require("./routes/backup");
 const working_1 = __importDefault(require("./routes/working"));
+const notices_1 = require("./routes/notices");
 const path_1 = __importDefault(require("path"));
 const express_basic_auth_1 = __importDefault(require("express-basic-auth"));
 dotenv_1.default.config();
@@ -76,6 +77,7 @@ app.use('/api/notifications', notifications_1.notificationsRouter);
 app.use('/api/analytics', analytics_1.analyticsRouter);
 app.use('/api/backup', backup_1.backupRouter);
 app.use('/api/working', working_1.default);
+app.use('/api/notices', notices_1.noticesRouter);
 async function ensureSchemaUpdates() {
     try {
         await db_1.pool.query(`
@@ -91,6 +93,47 @@ async function ensureSchemaUpdates() {
       CREATE INDEX IF NOT EXISTS "working_items_user_created_idx"
         ON "working_items" ("user_id", "created_at");
 
+      CREATE TABLE IF NOT EXISTS "notice_categories" (
+        "id" uuid PRIMARY KEY DEFAULT gen_random_uuid() NOT NULL,
+        "name" text NOT NULL,
+        "color" text DEFAULT '#00d4aa' NOT NULL,
+        "is_default" boolean DEFAULT false NOT NULL,
+        "sort_order" integer DEFAULT 0 NOT NULL,
+        "created_at" timestamp DEFAULT now() NOT NULL,
+        "updated_at" timestamp DEFAULT now() NOT NULL
+      );
+
+      CREATE TABLE IF NOT EXISTS "notices" (
+        "id" uuid PRIMARY KEY DEFAULT gen_random_uuid() NOT NULL,
+        "title" text NOT NULL,
+        "description" text,
+        "content" text,
+        "content_format" text DEFAULT 'RICHTEXT' NOT NULL,
+        "category_id" uuid,
+        "category" text DEFAULT 'General' NOT NULL,
+        "priority" text DEFAULT 'MEDIUM' NOT NULL,
+        "important" boolean DEFAULT false NOT NULL,
+        "color" text DEFAULT 'default' NOT NULL,
+        "tags" json DEFAULT '[]'::json,
+        "attachments" json DEFAULT '[]'::json,
+        "pinned" boolean DEFAULT false NOT NULL,
+        "pin_order" integer DEFAULT 0 NOT NULL,
+        "sort_order" integer DEFAULT 0 NOT NULL,
+        "reminder_at" timestamp,
+        "reminder_status" text DEFAULT 'NONE' NOT NULL,
+        "reminder_notified_at" timestamp,
+        "expires_at" timestamp,
+        "archived" boolean DEFAULT false NOT NULL,
+        "last_viewed_at" timestamp,
+        "created_at" timestamp DEFAULT now() NOT NULL,
+        "updated_at" timestamp DEFAULT now() NOT NULL,
+        "deleted_at" timestamp
+      );
+      CREATE INDEX IF NOT EXISTS "notices_pinned_order_idx"
+        ON "notices" ("pinned", "pin_order", "sort_order");
+      CREATE INDEX IF NOT EXISTS "notices_reminder_idx"
+        ON "notices" ("reminder_at", "reminder_status");
+
       ALTER TABLE "projects2" ADD COLUMN IF NOT EXISTS "completion_date" timestamp;
       ALTER TABLE "projects2" ADD COLUMN IF NOT EXISTS "tech_stack" json;
       ALTER TABLE "projects2" ADD COLUMN IF NOT EXISTS "notes" text;
@@ -99,6 +142,7 @@ async function ensureSchemaUpdates() {
       ALTER TABLE "projects2" ADD COLUMN IF NOT EXISTS "additional_notes" text;
       ALTER TABLE "projects2" ADD COLUMN IF NOT EXISTS "source_idea_id" uuid;
     `);
+        await (0, notices_1.ensureDefaultNoticeCategories)();
     }
     catch (error) {
         console.error('[Startup] Failed to ensure schema updates:', error);

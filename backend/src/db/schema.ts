@@ -294,3 +294,57 @@ export const workingItems = pgTable(
     index("working_items_user_created_idx").on(table.userId, table.createdAt),
   ]
 );
+
+export interface NoticeAttachmentRecord {
+  id: string;
+  kind: "file" | "url";
+  name: string;
+  url: string;
+  mimeType?: string;
+  size?: number;
+  createdAt?: string;
+}
+
+export const noticeCategories = pgTable("notice_categories", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  name: text("name").notNull(),
+  color: text("color").notNull().default("#00d4aa"),
+  isDefault: boolean("is_default").notNull().default(false),
+  sortOrder: integer("sort_order").notNull().default(0),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+  updatedAt: timestamp("updated_at").defaultNow().notNull(),
+});
+
+export const notices = pgTable(
+  "notices",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    title: text("title").notNull(),
+    description: text("description"),
+    content: text("content"),
+    contentFormat: text("content_format").notNull().default("RICHTEXT"),
+    categoryId: uuid("category_id"),
+    category: text("category").notNull().default("General"),
+    priority: text("priority").notNull().default("MEDIUM"),
+    important: boolean("important").notNull().default(false),
+    color: text("color").notNull().default("default"),
+    tags: json("tags").$type<string[]>().default([]),
+    attachments: json("attachments").$type<NoticeAttachmentRecord[]>().default([]),
+    pinned: boolean("pinned").notNull().default(false),
+    pinOrder: integer("pin_order").notNull().default(0),
+    sortOrder: integer("sort_order").notNull().default(0),
+    reminderAt: timestamp("reminder_at"),
+    reminderStatus: text("reminder_status").notNull().default("NONE"),
+    reminderNotifiedAt: timestamp("reminder_notified_at"),
+    expiresAt: timestamp("expires_at"),
+    archived: boolean("archived").notNull().default(false),
+    lastViewedAt: timestamp("last_viewed_at"),
+    createdAt: timestamp("created_at").defaultNow().notNull(),
+    updatedAt: timestamp("updated_at").defaultNow().notNull(),
+    deletedAt: timestamp("deleted_at"),
+  },
+  (table) => [
+    index("notices_pinned_order_idx").on(table.pinned, table.pinOrder, table.sortOrder),
+    index("notices_reminder_idx").on(table.reminderAt, table.reminderStatus),
+  ]
+);

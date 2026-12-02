@@ -40,6 +40,9 @@ exports.searchRouter.get('/', async (req, res) => {
         // 8. Calendar Events
         const foundEvents = await db_1.db.select().from(schema_1.calendarEvents).where((0, drizzle_orm_1.and)(notDeleted(schema_1.calendarEvents), (0, drizzle_orm_1.or)((0, drizzle_orm_1.ilike)(schema_1.calendarEvents.title, searchPattern), (0, drizzle_orm_1.ilike)(schema_1.calendarEvents.description, searchPattern)))).limit(5);
         foundEvents.forEach(e => results.push({ id: e.id, type: 'calendarEvent', title: e.title, subtitle: 'Calendar Event', date: e.start }));
+        // 9. Notices
+        const foundNotices = await db_1.db.select().from(schema_1.notices).where((0, drizzle_orm_1.and)(notDeleted(schema_1.notices), (0, drizzle_orm_1.or)((0, drizzle_orm_1.ilike)(schema_1.notices.title, searchPattern), (0, drizzle_orm_1.ilike)(schema_1.notices.description, searchPattern), (0, drizzle_orm_1.ilike)(schema_1.notices.content, searchPattern)))).limit(5);
+        foundNotices.forEach(n => results.push({ id: n.id, type: 'notice', title: n.title, subtitle: `Noticeboard • ${n.category}`, date: n.reminderAt || n.updatedAt }));
         res.json(results);
     }
     catch (error) {

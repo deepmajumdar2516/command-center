@@ -25,6 +25,8 @@ exports.backupRouter.get('/export', async (req, res) => {
                 settings: await db_1.db.select().from(schema_1.settings),
                 notifications: await db_1.db.select().from(schema_1.notifications),
                 workingItems: await db_1.db.select().from(schema_1.workingItems),
+                noticeCategories: await db_1.db.select().from(schema_1.noticeCategories),
+                notices: await db_1.db.select().from(schema_1.notices),
             }
         };
         res.setHeader('Content-Type', 'application/json');
@@ -100,6 +102,14 @@ exports.backupRouter.post('/import', async (req, res) => {
             await tx.delete(schema_1.workingItems);
             if (Array.isArray(data.workingItems) && data.workingItems.length > 0) {
                 await tx.insert(schema_1.workingItems).values(data.workingItems);
+            }
+            if (Array.isArray(data.noticeCategories) && data.noticeCategories.length > 0) {
+                await tx.delete(schema_1.noticeCategories);
+                await tx.insert(schema_1.noticeCategories).values(data.noticeCategories);
+            }
+            if (Array.isArray(data.notices) && data.notices.length > 0) {
+                await tx.delete(schema_1.notices);
+                await tx.insert(schema_1.notices).values(data.notices);
             }
         });
         res.json({ success: true });

@@ -11,7 +11,14 @@ export async function apiFetch(endpoint: string, options: RequestInit = {}) {
     },
   });
   if (!response.ok) {
-    throw new Error(`API error: ${response.statusText}`);
+    let errMsg = `API error: ${response.statusText}`;
+    try {
+      const body = await response.json();
+      if (body?.error) errMsg = body.error;
+    } catch {
+      // Ignore non-JSON error body
+    }
+    throw new Error(errMsg);
   }
   return response.json();
 }
@@ -53,6 +60,44 @@ export const api = {
   },
   project2Links: createCrudApi('project2Links'),
   notes: createCrudApi('notes'),
+  notices: {
+    ...createCrudApi('notices'),
+    getCategories: () => apiFetch('/notices/categories'),
+    createCategory: (data: { name: string; color: string }) =>
+      apiFetch('/notices/categories', { method: 'POST', body: JSON.stringify(data) }),
+    updateCategory: (id: string, data: { name?: string; color?: string }) =>
+      apiFetch(`/notices/categories/${id}`, { method: 'PUT', body: JSON.stringify(data) }),
+    deleteCategory: (id: string) =>
+      apiFetch(`/notices/categories/${id}`, { method: 'DELETE' }),
+    uploadAttachment: async (file: File) => {
+      const formData = new FormData();
+      formData.append('file', file);
+      const response = await fetch(`${API_URL}/notices/upload`, {
+        method: 'POST',
+        credentials: 'same-origin',
+        body: formData,
+      });
+      if (!response.ok) {
+        let msg = 'Upload failed';
+        try {
+          const b = await response.json();
+          if (b?.error) msg = b.error;
+        } catch {}
+        throw new Error(msg);
+      }
+      return response.json();
+    },
+    duplicate: (id: string) => apiFetch(`/notices/${id}/duplicate`, { method: 'POST' }),
+    markViewed: (id: string) => apiFetch(`/notices/${id}/view`, { method: 'POST' }),
+    reorder: (payload: { pinnedIds?: string[]; noticeIds?: string[] }) =>
+      apiFetch('/notices/reorder', { method: 'POST', body: JSON.stringify(payload) }),
+    importJson: (notices: any[]) =>
+      apiFetch('/notices/import', { method: 'POST', body: JSON.stringify({ notices }) }),
+    emptyTrash: () => apiFetch('/notices/trash/empty', { method: 'DELETE' }),
+    checkReminders: () => apiFetch('/notices/reminders/check', { method: 'POST' }),
+    reminderAction: (id: string, action: 'COMPLETE' | 'DISMISS' | 'RESET') =>
+      apiFetch(`/notices/${id}/reminder`, { method: 'POST', body: JSON.stringify({ action }) }),
+  },
   calendar: createCrudApi('calendar'),
   ideas: createCrudApi('ideas'),
   applications: createCrudApi('applications'),

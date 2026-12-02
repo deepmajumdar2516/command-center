@@ -19,6 +19,23 @@
   --purple: #aa66ff;
 }
 
+[data-theme="light"] {
+  --background: #f4f6f9;
+  --surface: #ffffff;
+  --surface-2: #eef1f6;
+  --surface-3: #e2e7f0;
+  --border: #d5dce6;
+  --border-strong: #b8c2d1;
+
+  --text-primary: #121722;
+  --text-muted: #4b5565;
+  --text-dim: #7c8798;
+}
+
+[data-theme="light"] .glass-panel {
+  background-color: rgba(255, 255, 255, 0.85);
+}
+
 body {
   background-color: var(--background);
   color: var(--text-primary);

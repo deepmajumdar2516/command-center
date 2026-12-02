@@ -4,7 +4,7 @@ import {
   Trash2, RotateCcw, ShieldAlert, CheckSquare, Folder, FileText, 
   Calendar as CalIcon, Lightbulb, Briefcase, BookOpen, Table as TableIcon, 
   Target, Monitor, File, ExternalLink, Image as ImageIcon, Eye, 
-  Search, X, AlertTriangle, Check, ArrowUpDown
+  Search, X, AlertTriangle, Check, ArrowUpDown, Pin
 } from 'lucide-react';
 import { useToast } from '../components/Toaster';
 import { refreshAllStores } from '../stores';
@@ -23,6 +23,7 @@ const MODULE_CONFIG: Record<string, { label: string; icon: React.ElementType; co
   project2Files: { label: 'Project Files', icon: File, color: 'text-amber-400 bg-amber-500/10 border-amber-500/20' },
   project2Links: { label: 'Project Links', icon: ExternalLink, color: 'text-indigo-400 bg-indigo-500/10 border-indigo-500/20' },
   notes: { label: 'Notes', icon: FileText, color: 'text-yellow-400 bg-yellow-500/10 border-yellow-500/20' },
+  notices: { label: 'Noticeboard', icon: Pin, color: 'text-amber-400 bg-amber-500/10 border-amber-500/20' },
   calendar: { label: 'Calendar', icon: CalIcon, color: 'text-purple-400 bg-purple-500/10 border-purple-500/20' },
   ideas: { label: 'Ideas', icon: Lightbulb, color: 'text-amber-300 bg-amber-400/10 border-amber-400/20' },
   applications: { label: 'Applications', icon: Briefcase, color: 'text-sky-400 bg-sky-500/10 border-sky-500/20' },
@@ -62,7 +63,7 @@ export function Recovery() {
     try {
       const resources = [
         'tasks', 'projects2', 'project2Files', 'project2Links',
-        'notes', 'ideas', 'applications', 'learning', 'goals', 'calendar',
+        'notes', 'notices', 'ideas', 'applications', 'learning', 'goals', 'calendar',
         'worksheets', 'whiteboards', 'whiteboards2'
       ];
 

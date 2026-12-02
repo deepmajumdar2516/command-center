@@ -10,6 +10,7 @@ export type WorkingEntityType =
   | 'APPLICATION'
   | 'LEARNING'
   | 'NOTE'
+  | 'NOTICE'
   | 'WORKSHEET'
   | 'CALENDAR_EVENT'
   | 'WHITEBOARD'
@@ -215,6 +216,7 @@ export const useProjects2 = createCrudStore('projects2');
 export const useProject2Files = createCrudStore('project2Files');
 export const useProject2Links = createCrudStore('project2Links');
 export const useNotes = createCrudStore('notes');
+export const useNotices = createCrudStore('notices');
 export const useCalendar = createCrudStore('calendar');
 export const useIdeas = createCrudStore('ideas');
 export const useApplications = createCrudStore('applications');
@@ -466,6 +468,7 @@ export const refreshAllStores = () => {
   useTasks.getState().fetch();
   useProjects2.getState().fetch();
   useNotes.getState().fetch();
+  useNotices.getState().fetch();
   useCalendar.getState().fetch();
   useIdeas.getState().fetch();
   useApplications.getState().fetch();
@@ -483,6 +486,7 @@ export const STORE_BY_RESOURCE: Record<string, any> = {
   tasks: useTasks,
   projects2: useProjects2,
   notes: useNotes,
+  notices: useNotices,
   calendar: useCalendar,
   ideas: useIdeas,
   applications: useApplications,

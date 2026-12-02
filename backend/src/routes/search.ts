@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import { db } from '../db';
 import { ilike, or, and, isNull } from 'drizzle-orm';
-import { tasks, projects2, notes, ideas, applications, learningItems, goals, calendarEvents, worksheets } from '../db/schema';
+import { tasks, projects2, notes, ideas, applications, learningItems, goals, calendarEvents, worksheets, notices } from '../db/schema';
 
 export const searchRouter = Router();
 
@@ -65,6 +65,12 @@ searchRouter.get('/', async (req, res) => {
       and(notDeleted(calendarEvents), or(ilike(calendarEvents.title, searchPattern), ilike(calendarEvents.description, searchPattern)))
     ).limit(5);
     foundEvents.forEach(e => results.push({ id: e.id, type: 'calendarEvent', title: e.title, subtitle: 'Calendar Event', date: e.start }));
+
+    // 9. Notices
+    const foundNotices = await db.select().from(notices).where(
+      and(notDeleted(notices), or(ilike(notices.title, searchPattern), ilike(notices.description, searchPattern), ilike(notices.content, searchPattern)))
+    ).limit(5);
+    foundNotices.forEach(n => results.push({ id: n.id, type: 'notice', title: n.title, subtitle: `Noticeboard • ${n.category}`, date: n.reminderAt || n.updatedAt }));
 
     res.json(results);
   } catch (error: any) {

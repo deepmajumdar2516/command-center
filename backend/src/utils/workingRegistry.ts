@@ -6,6 +6,7 @@ import {
   ideas,
   learningItems,
   notes,
+  notices,
   projects2,
   tasks,
   whiteboards,
@@ -24,6 +25,7 @@ export type WorkingEntityType =
   | 'APPLICATION'
   | 'LEARNING'
   | 'NOTE'
+  | 'NOTICE'
   | 'WORKSHEET'
   | 'CALENDAR_EVENT'
   | 'WHITEBOARD'
@@ -227,6 +229,27 @@ export const WORKING_ENTITY_CONFIG: Record<WorkingEntityType, WorkingEntityConfi
       category: r.category || null,
       progress: null,
       dueDate: null,
+      updatedAt: r.updatedAt || r.createdAt || null,
+    }),
+  },
+  NOTICE: {
+    entityType: 'NOTICE',
+    table: notices,
+    hasDeletedAt: true,
+    categoryGroup: 'OTHER',
+    sectionLabel: 'Noticeboard',
+    routePath: '/noticeboard',
+    resourceKey: 'notices',
+    supportsDelete: true,
+    extractMeta: (r) => ({
+      title: r.title || 'Untitled Notice',
+      description: r.description || stripHtml(r.content) || null,
+      status: r.pinned ? 'PINNED' : r.archived ? 'ARCHIVED' : 'ACTIVE',
+      priority: r.priority || null,
+      tags: normalizeTags(r.tags),
+      category: r.category || null,
+      progress: null,
+      dueDate: r.reminderAt || r.expiresAt || null,
       updatedAt: r.updatedAt || r.createdAt || null,
     }),
   },

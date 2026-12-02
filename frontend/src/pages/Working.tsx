@@ -21,6 +21,7 @@ import {
   Clock,
   RotateCcw,
   CircleMinus,
+  Pin,
 } from 'lucide-react';
 import {
   useWorking,
@@ -94,6 +95,10 @@ const SECTION_STYLE_MAP: Record<
   NOTE: {
     icon: FileText,
     badgeClass: 'text-yellow-400 bg-yellow-500/10 border-yellow-500/30',
+  },
+  NOTICE: {
+    icon: Pin,
+    badgeClass: 'text-amber-400 bg-amber-500/10 border-amber-500/30',
   },
   WORKSHEET: {
     icon: Table,

@@ -1,10 +1,11 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { Search, Folder, CheckSquare, Calendar, FileText, Lightbulb, Briefcase, BookOpen, Target, X, ChevronRight, BriefcaseBusiness } from 'lucide-react';
+import { Search, Folder, CheckSquare, Calendar, FileText, Lightbulb, Briefcase, BookOpen, Target, X, ChevronRight, BriefcaseBusiness, Pin } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { apiFetch } from '../services/api';
 
 const ICONS: Record<string, React.ReactNode> = {
   working: <BriefcaseBusiness size={16} />,
+  notice: <Pin size={16} />,
   task: <CheckSquare size={16} />,
   project2: <Folder size={16} />,
   note: <FileText size={16} />,
@@ -17,6 +18,7 @@ const ICONS: Record<string, React.ReactNode> = {
 
 const PATHS: Record<string, string> = {
   working: '/working',
+  notice: '/noticeboard',
   task: '/tasks',
   project2: '/projects2',
   note: '/notes',

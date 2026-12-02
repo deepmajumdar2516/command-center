@@ -1,6 +1,6 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.workingItems = exports.notifications = exports.whiteboards2 = exports.whiteboards = exports.settings = exports.activityLogs = exports.goals = exports.worksheets = exports.learningItems = exports.applications = exports.ideas = exports.calendarEvents = exports.notes = exports.project2Links = exports.project2Files = exports.projects2 = exports.projects = exports.tasks = void 0;
+exports.notices = exports.noticeCategories = exports.workingItems = exports.notifications = exports.whiteboards2 = exports.whiteboards = exports.settings = exports.activityLogs = exports.goals = exports.worksheets = exports.learningItems = exports.applications = exports.ideas = exports.calendarEvents = exports.notes = exports.project2Links = exports.project2Files = exports.projects2 = exports.projects = exports.tasks = void 0;
 const pg_core_1 = require("drizzle-orm/pg-core");
 exports.tasks = (0, pg_core_1.pgTable)("tasks", {
     id: (0, pg_core_1.uuid)("id").defaultRandom().primaryKey(),
@@ -270,4 +270,42 @@ exports.workingItems = (0, pg_core_1.pgTable)("working_items", {
 }, (table) => [
     (0, pg_core_1.uniqueIndex)("working_items_user_entity_unique_idx").on(table.userId, table.entityType, table.entityId),
     (0, pg_core_1.index)("working_items_user_created_idx").on(table.userId, table.createdAt),
+]);
+exports.noticeCategories = (0, pg_core_1.pgTable)("notice_categories", {
+    id: (0, pg_core_1.uuid)("id").defaultRandom().primaryKey(),
+    name: (0, pg_core_1.text)("name").notNull(),
+    color: (0, pg_core_1.text)("color").notNull().default("#00d4aa"),
+    isDefault: (0, pg_core_1.boolean)("is_default").notNull().default(false),
+    sortOrder: (0, pg_core_1.integer)("sort_order").notNull().default(0),
+    createdAt: (0, pg_core_1.timestamp)("created_at").defaultNow().notNull(),
+    updatedAt: (0, pg_core_1.timestamp)("updated_at").defaultNow().notNull(),
+});
+exports.notices = (0, pg_core_1.pgTable)("notices", {
+    id: (0, pg_core_1.uuid)("id").defaultRandom().primaryKey(),
+    title: (0, pg_core_1.text)("title").notNull(),
+    description: (0, pg_core_1.text)("description"),
+    content: (0, pg_core_1.text)("content"),
+    contentFormat: (0, pg_core_1.text)("content_format").notNull().default("RICHTEXT"),
+    categoryId: (0, pg_core_1.uuid)("category_id"),
+    category: (0, pg_core_1.text)("category").notNull().default("General"),
+    priority: (0, pg_core_1.text)("priority").notNull().default("MEDIUM"),
+    important: (0, pg_core_1.boolean)("important").notNull().default(false),
+    color: (0, pg_core_1.text)("color").notNull().default("default"),
+    tags: (0, pg_core_1.json)("tags").$type().default([]),
+    attachments: (0, pg_core_1.json)("attachments").$type().default([]),
+    pinned: (0, pg_core_1.boolean)("pinned").notNull().default(false),
+    pinOrder: (0, pg_core_1.integer)("pin_order").notNull().default(0),
+    sortOrder: (0, pg_core_1.integer)("sort_order").notNull().default(0),
+    reminderAt: (0, pg_core_1.timestamp)("reminder_at"),
+    reminderStatus: (0, pg_core_1.text)("reminder_status").notNull().default("NONE"),
+    reminderNotifiedAt: (0, pg_core_1.timestamp)("reminder_notified_at"),
+    expiresAt: (0, pg_core_1.timestamp)("expires_at"),
+    archived: (0, pg_core_1.boolean)("archived").notNull().default(false),
+    lastViewedAt: (0, pg_core_1.timestamp)("last_viewed_at"),
+    createdAt: (0, pg_core_1.timestamp)("created_at").defaultNow().notNull(),
+    updatedAt: (0, pg_core_1.timestamp)("updated_at").defaultNow().notNull(),
+    deletedAt: (0, pg_core_1.timestamp)("deleted_at"),
+}, (table) => [
+    (0, pg_core_1.index)("notices_pinned_order_idx").on(table.pinned, table.pinOrder, table.sortOrder),
+    (0, pg_core_1.index)("notices_reminder_idx").on(table.reminderAt, table.reminderStatus),
 ]);
